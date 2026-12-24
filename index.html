@@ -3,17 +3,142 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Glacier Pyrometer</title>
+  <title>G1451: Glacier Pyrometer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="game-container">
     <canvas id="gameCanvas"></canvas>
 
-    <header class="title-overlay">
-      <h1 class="game-title">GLACIER PYROMETER</h1>
-      <p class="game-subtitle">Phase 1 &mdash; Arctic Thermal Expedition</p>
-    </header>
+    <!-- Main Menu -->
+    <section id="mainMenu" class="screen">
+      <header class="title-overlay">
+        <p class="game-code">G1451</p>
+        <h1 class="game-title">GLACIER PYROMETER</h1>
+        <p class="game-subtitle">Arctic Thermal Expedition</p>
+      </header>
+
+      <nav class="menu-buttons" aria-label="Main menu">
+        <button id="startBtn" class="menu-btn menu-btn-primary" type="button">
+          Start Game
+        </button>
+        <button id="levelsBtn" class="menu-btn" type="button">
+          Level Selection
+        </button>
+        <button id="instructionsBtn" class="menu-btn" type="button">
+          Instructions
+        </button>
+        <button id="settingsBtn" class="menu-btn" type="button">
+          Settings
+        </button>
+      </nav>
+    </section>
+
+    <!-- Level Selection Screen -->
+    <section id="levelScreen" class="screen panel-screen hidden" aria-label="Level selection">
+      <div class="panel-card">
+        <h2 class="panel-title">Level Selection</h2>
+        <p class="panel-subtitle">Choose your glacier expedition sector</p>
+
+        <div class="level-grid">
+          <button class="level-card" type="button" data-level="1" data-name="Frost Ridge">
+            <span class="level-number">01</span>
+            <span class="level-name">Frost Ridge</span>
+            <span class="level-meta">Easy &middot; -12&deg;C</span>
+          </button>
+          <button class="level-card" type="button" data-level="2" data-name="Crystal Crevasse">
+            <span class="level-number">02</span>
+            <span class="level-name">Crystal Crevasse</span>
+            <span class="level-meta">Medium &middot; -28&deg;C</span>
+          </button>
+          <button class="level-card" type="button" data-level="3" data-name="Aurora Summit">
+            <span class="level-number">03</span>
+            <span class="level-name">Aurora Summit</span>
+            <span class="level-meta">Hard &middot; -45&deg;C</span>
+          </button>
+        </div>
+
+        <button class="menu-btn back-btn" type="button" data-back="mainMenu">
+          Back to Menu
+        </button>
+      </div>
+    </section>
+
+    <!-- Instructions Screen -->
+    <section id="instructionsScreen" class="screen panel-screen hidden" aria-label="Instructions">
+      <div class="panel-card">
+        <h2 class="panel-title">Instructions</h2>
+        <p class="panel-subtitle">How to play Glacier Pyrometer</p>
+
+        <ul class="instructions-list">
+          <li><strong>Measure Thermal Vents:</strong> Aim your pyrometer across the glacier to locate hidden heat pockets.</li>
+          <li><strong>Balance Temperature:</strong> Keep the thermal core stable without letting the glacier freeze over.</li>
+          <li><strong>Advance Sectors:</strong> Complete each zone to unlock colder, higher-altitude peaks.</li>
+          <li><strong>Navigation:</strong> Use the on-screen menu or keyboard shortcuts (<kbd>Esc</kbd> returns to menu).</li>
+        </ul>
+
+        <button class="menu-btn back-btn" type="button" data-back="mainMenu">
+          Back to Menu
+        </button>
+      </div>
+    </section>
+
+    <!-- Settings Screen -->
+    <section id="settingsScreen" class="screen panel-screen hidden" aria-label="Settings">
+      <div class="panel-card">
+        <h2 class="panel-title">Settings</h2>
+        <p class="panel-subtitle">Customize your glacier experience</p>
+
+        <div class="settings-list">
+          <label class="setting-row" for="toggleSnow">
+            <span>Falling Snow</span>
+            <input id="toggleSnow" type="checkbox" checked />
+          </label>
+          <label class="setting-row" for="toggleAurora">
+            <span>Aurora Glow</span>
+            <input id="toggleAurora" type="checkbox" checked />
+          </label>
+          <label class="setting-row" for="toggleSound">
+            <span>Sound Effects</span>
+            <input id="toggleSound" type="checkbox" checked />
+          </label>
+          <label class="setting-row setting-range" for="snowDensity">
+            <span>Snow Intensity</span>
+            <input id="snowDensity" type="range" min="40" max="220" value="140" />
+          </label>
+        </div>
+
+        <button class="menu-btn back-btn" type="button" data-back="mainMenu">
+          Back to Menu
+        </button>
+      </div>
+    </section>
+
+    <!-- Active Game Screen -->
+    <section id="gameScreen" class="screen game-screen hidden" aria-label="Game screen">
+      <div class="game-hud">
+        <div class="hud-group">
+          <span class="hud-label">Sector</span>
+          <span id="hudLevel" class="hud-value">1 &mdash; Frost Ridge</span>
+        </div>
+        <div class="hud-group">
+          <span class="hud-label">Pyrometer</span>
+          <span id="hudTemp" class="hud-value">-12.0&deg;C</span>
+        </div>
+        <div class="hud-group">
+          <span class="hud-label">Score</span>
+          <span id="hudScore" class="hud-value">0</span>
+        </div>
+        <button id="gameBackBtn" class="menu-btn hud-back-btn" type="button" data-back="mainMenu">
+          Main Menu
+        </button>
+      </div>
+
+      <div class="game-ready-banner">
+        <h2>Expedition Active</h2>
+        <p id="gameStatusText">Scanning Frost Ridge with the glacier pyrometer...</p>
+      </div>
+    </section>
   </div>
 
   <script src="game.js"></script>

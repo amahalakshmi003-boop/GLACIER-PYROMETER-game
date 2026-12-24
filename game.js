@@ -7,6 +7,23 @@ let snowflakes = [];
 let stars = [];
 let time = 0;
 
+// Game settings (connected to Settings menu)
+const settings = {
+  showSnow: true,
+  showAurora: true,
+  soundEnabled: true,
+  snowDensity: 140,
+};
+
+// Level data
+const levels = {
+  1: { name: "Frost Ridge", temp: "-12.0°C" },
+  2: { name: "Crystal Crevasse", temp: "-28.0°C" },
+  3: { name: "Aurora Summit", temp: "-45.0°C" },
+};
+
+let currentLevel = 1;
+
 function resizeCanvas() {
   width = window.innerWidth;
   height = window.innerHeight;
@@ -28,7 +45,11 @@ function createAtmosphere() {
     });
   }
 
-  const flakeCount = Math.min(160, Math.floor(width / 8));
+  createSnowflakes();
+}
+
+function createSnowflakes() {
+  const flakeCount = settings.snowDensity;
   snowflakes = [];
   for (let i = 0; i < flakeCount; i++) {
     snowflakes.push({
@@ -63,6 +84,8 @@ function drawStars() {
 }
 
 function drawAurora() {
+  if (!settings.showAurora) return;
+
   ctx.save();
   ctx.globalCompositeOperation = "screen";
 
@@ -193,6 +216,8 @@ function drawSnowBanks() {
 }
 
 function updateAndDrawSnow() {
+  if (!settings.showSnow) return;
+
   for (const flake of snowflakes) {
     flake.y += flake.speedY;
     flake.x += flake.speedX + Math.sin(time * 0.8 + flake.y * 0.01) * 0.25;
@@ -228,6 +253,94 @@ function animate() {
   requestAnimationFrame(animate);
 }
 
+// Menu & Screen Navigation
+const screens = {
+  mainMenu: document.getElementById("mainMenu"),
+  levelScreen: document.getElementById("levelScreen"),
+  instructionsScreen: document.getElementById("instructionsScreen"),
+  settingsScreen: document.getElementById("settingsScreen"),
+  gameScreen: document.getElementById("gameScreen"),
+};
+
+function showScreen(screenId) {
+  Object.values(screens).forEach((el) => el.classList.add("hidden"));
+  if (screens[screenId]) {
+    screens[screenId].classList.remove("hidden");
+  }
+}
+
+function startGame(levelNumber) {
+  if (levelNumber && levels[levelNumber]) {
+    currentLevel = levelNumber;
+  }
+  const info = levels[currentLevel];
+  document.getElementById("hudLevel").textContent = `${currentLevel} — ${info.name}`;
+  document.getElementById("hudTemp").textContent = info.temp;
+  document.getElementById("hudScore").textContent = "0";
+  document.getElementById("gameStatusText").textContent =
+    `Scanning ${info.name} with the glacier pyrometer...`;
+  showScreen("gameScreen");
+}
+
+function setupMenu() {
+  document.getElementById("startBtn").addEventListener("click", () => {
+    startGame(currentLevel);
+  });
+
+  document.getElementById("levelsBtn").addEventListener("click", () => {
+    showScreen("levelScreen");
+  });
+
+  document.getElementById("instructionsBtn").addEventListener("click", () => {
+    showScreen("instructionsScreen");
+  });
+
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    showScreen("settingsScreen");
+  });
+
+  // Back buttons
+  document.querySelectorAll("[data-back]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      showScreen(btn.getAttribute("data-back"));
+    });
+  });
+
+  // Level cards
+  document.querySelectorAll(".level-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      const level = Number(card.getAttribute("data-level"));
+      startGame(level);
+    });
+  });
+
+  // Settings controls
+  document.getElementById("toggleSnow").addEventListener("change", (e) => {
+    settings.showSnow = e.target.checked;
+  });
+
+  document.getElementById("toggleAurora").addEventListener("change", (e) => {
+    settings.showAurora = e.target.checked;
+  });
+
+  document.getElementById("toggleSound").addEventListener("change", (e) => {
+    settings.soundEnabled = e.target.checked;
+  });
+
+  document.getElementById("snowDensity").addEventListener("input", (e) => {
+    settings.snowDensity = Number(e.target.value);
+    createSnowflakes();
+  });
+
+  // Escape key returns to Main Menu
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      showScreen("mainMenu");
+    }
+  });
+}
+
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
+setupMenu();
 animate();
