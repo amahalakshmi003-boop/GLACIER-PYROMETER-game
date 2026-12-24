@@ -5,6 +5,8 @@ let width = 0;
 let height = 0;
 let snowflakes = [];
 let stars = [];
+let fogBands = [];
+let iceSparkles = [];
 let time = 0;
 
 // Game settings (connected to Settings menu)
@@ -46,6 +48,31 @@ function createAtmosphere() {
   }
 
   createSnowflakes();
+
+  // Drifting fog bands across valleys and ice surface
+  fogBands = [];
+  for (let i = 0; i < 6; i++) {
+    fogBands.push({
+      x: Math.random() * width,
+      y: height * (0.5 + i * 0.07),
+      radiusX: width * (0.18 + Math.random() * 0.16),
+      radiusY: height * (0.045 + Math.random() * 0.03),
+      speed: (0.18 + Math.random() * 0.22) * (i % 2 === 0 ? 1 : -1),
+      alpha: 0.09 + Math.random() * 0.07,
+    });
+  }
+
+  // Blue and white ice glint sparkles
+  iceSparkles = [];
+  for (let i = 0; i < 32; i++) {
+    iceSparkles.push({
+      x: Math.random() * width,
+      y: height * (0.45 + Math.random() * 0.45),
+      size: 2 + Math.random() * 3.5,
+      phase: Math.random() * Math.PI * 2,
+      speed: 1.2 + Math.random() * 1.8,
+    });
+  }
 }
 
 function createSnowflakes() {
@@ -215,6 +242,217 @@ function drawSnowBanks() {
   ctx.fill();
 }
 
+function drawIceCaves() {
+  const caves = [
+    { x: width * 0.14, y: height * 0.77, w: width * 0.13, h: height * 0.12 },
+    { x: width * 0.84, y: height * 0.75, w: width * 0.14, h: height * 0.13 },
+  ];
+
+  for (const cave of caves) {
+    ctx.save();
+
+    // Outer frosty ice cliff arch
+    const cliffGrad = ctx.createLinearGradient(
+      cave.x,
+      cave.y - cave.h,
+      cave.x,
+      cave.y + cave.h * 0.2
+    );
+    cliffGrad.addColorStop(0, "#b8ecff");
+    cliffGrad.addColorStop(0.5, "#3a89b5");
+    cliffGrad.addColorStop(1, "#123f63");
+
+    ctx.fillStyle = cliffGrad;
+    ctx.beginPath();
+    ctx.moveTo(cave.x - cave.w * 0.78, cave.y + 8);
+    ctx.lineTo(cave.x - cave.w * 0.56, cave.y - cave.h * 0.92);
+    ctx.lineTo(cave.x - cave.w * 0.12, cave.y - cave.h * 1.15);
+    ctx.lineTo(cave.x + cave.w * 0.42, cave.y - cave.h * 0.98);
+    ctx.lineTo(cave.x + cave.w * 0.82, cave.y + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Snow cap along the cave roof
+    ctx.fillStyle = "rgba(235, 250, 255, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(cave.x - cave.w * 0.56, cave.y - cave.h * 0.92);
+    ctx.lineTo(cave.x - cave.w * 0.12, cave.y - cave.h * 1.15);
+    ctx.lineTo(cave.x + cave.w * 0.42, cave.y - cave.h * 0.98);
+    ctx.lineTo(cave.x + cave.w * 0.2, cave.y - cave.h * 0.82);
+    ctx.lineTo(cave.x - cave.w * 0.15, cave.y - cave.h * 0.92);
+    ctx.closePath();
+    ctx.fill();
+
+    // Deep glowing ice cave opening
+    const innerGrad = ctx.createRadialGradient(
+      cave.x,
+      cave.y - cave.h * 0.28,
+      cave.w * 0.04,
+      cave.x,
+      cave.y - cave.h * 0.28,
+      cave.w * 0.55
+    );
+    innerGrad.addColorStop(0, "rgba(125, 232, 255, 0.65)");
+    innerGrad.addColorStop(0.5, "rgba(18, 86, 134, 0.85)");
+    innerGrad.addColorStop(1, "rgba(5, 26, 48, 0.95)");
+
+    ctx.fillStyle = innerGrad;
+    ctx.beginPath();
+    ctx.moveTo(cave.x - cave.w * 0.42, cave.y + 4);
+    ctx.quadraticCurveTo(
+      cave.x,
+      cave.y - cave.h * 1.05,
+      cave.x + cave.w * 0.42,
+      cave.y + 4
+    );
+    ctx.closePath();
+    ctx.fill();
+
+    // Hanging icicles along the cave entrance
+    ctx.fillStyle = "rgba(214, 246, 255, 0.85)";
+    const icicleCount = 6;
+    for (let i = 0; i < icicleCount; i++) {
+      const t = (i + 0.5) / icicleCount;
+      const ix = cave.x - cave.w * 0.34 + t * cave.w * 0.68;
+      const archY =
+        cave.y - cave.h * (0.42 + Math.sin(t * Math.PI) * 0.26);
+      const len = 10 + (i % 3) * 7;
+      ctx.beginPath();
+      ctx.moveTo(ix - 3.5, archY);
+      ctx.lineTo(ix + 3.5, archY);
+      ctx.lineTo(ix, archY + len);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawFrozenPlatformsAndBridge() {
+  const leftPlat = { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
+  const rightPlat = { x: width * 0.59, y: height * 0.69, w: width * 0.14, h: 16 };
+
+  // Draw crystal ice arch bridge connecting the two frozen platforms
+  ctx.save();
+  const bridgeStartX = leftPlat.x + leftPlat.w - 4;
+  const bridgeStartY = leftPlat.y + 6;
+  const bridgeEndX = rightPlat.x + 4;
+  const bridgeEndY = rightPlat.y + 6;
+  const midX = (bridgeStartX + bridgeEndX) / 2;
+  const archY = Math.min(bridgeStartY, bridgeEndY) - 24;
+
+  // Bridge underside glow
+  ctx.strokeStyle = "rgba(110, 224, 255, 0.45)";
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.moveTo(bridgeStartX, bridgeStartY + 3);
+  ctx.quadraticCurveTo(midX, archY + 6, bridgeEndX, bridgeEndY + 3);
+  ctx.stroke();
+
+  // Bridge ice deck
+  const bridgeGrad = ctx.createLinearGradient(bridgeStartX, archY, bridgeEndX, bridgeEndY);
+  bridgeGrad.addColorStop(0, "#d4f4ff");
+  bridgeGrad.addColorStop(0.5, "#7ad6f5");
+  bridgeGrad.addColorStop(1, "#c8f0ff");
+  ctx.strokeStyle = bridgeGrad;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(bridgeStartX, bridgeStartY);
+  ctx.quadraticCurveTo(midX, archY, bridgeEndX, bridgeEndY);
+  ctx.stroke();
+
+  // Subtle crystalline railing segments
+  ctx.strokeStyle = "rgba(224, 248, 255, 0.6)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bridgeStartX, bridgeStartY - 12);
+  ctx.quadraticCurveTo(midX, archY - 12, bridgeEndX, bridgeEndY - 12);
+  ctx.stroke();
+
+  // Helper to draw a single frozen platform
+  const platforms = [leftPlat, rightPlat];
+  for (const plat of platforms) {
+    // Support ice pillars beneath platform
+    ctx.fillStyle = "rgba(42, 118, 160, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(plat.x + 12, plat.y + plat.h);
+    ctx.lineTo(plat.x + plat.w - 12, plat.y + plat.h);
+    ctx.lineTo(plat.x + plat.w * 0.68, plat.y + plat.h + 44);
+    ctx.lineTo(plat.x + plat.w * 0.32, plat.y + plat.h + 44);
+    ctx.closePath();
+    ctx.fill();
+
+    // Main ice slab
+    const slabGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+    slabGrad.addColorStop(0, "#e6f8ff");
+    slabGrad.addColorStop(0.5, "#7fd0f0");
+    slabGrad.addColorStop(1, "#2a7da8");
+    ctx.fillStyle = slabGrad;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Bright white top snow rim
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.beginPath();
+    ctx.roundRect(plat.x + 2, plat.y, plat.w - 4, 5, 4);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawDriftingFog() {
+  ctx.save();
+  for (const band of fogBands) {
+    band.x += band.speed;
+    if (band.x - band.radiusX > width) {
+      band.x = -band.radiusX;
+    } else if (band.x + band.radiusX < 0) {
+      band.x = width + band.radiusX;
+    }
+
+    const fogGrad = ctx.createRadialGradient(
+      band.x,
+      band.y,
+      band.radiusY * 0.2,
+      band.x,
+      band.y,
+      band.radiusX
+    );
+    fogGrad.addColorStop(0, `rgba(216, 244, 255, ${band.alpha})`);
+    fogGrad.addColorStop(0.6, `rgba(142, 214, 244, ${band.alpha * 0.5})`);
+    fogGrad.addColorStop(1, "rgba(142, 214, 244, 0)");
+
+    ctx.fillStyle = fogGrad;
+    ctx.beginPath();
+    ctx.ellipse(band.x, band.y, band.radiusX, band.radiusY, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawIceSparkles() {
+  ctx.save();
+  for (const s of iceSparkles) {
+    const twinkle = Math.max(0, Math.sin(time * s.speed + s.phase));
+    if (twinkle < 0.15) continue;
+
+    const r = s.size * twinkle;
+    ctx.strokeStyle = `rgba(226, 249, 255, ${(twinkle * 0.75).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+
+    ctx.beginPath();
+    ctx.moveTo(s.x - r, s.y);
+    ctx.lineTo(s.x + r, s.y);
+    ctx.moveTo(s.x, s.y - r);
+    ctx.lineTo(s.x, s.y + r);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function updateAndDrawSnow() {
   if (!settings.showSnow) return;
 
@@ -246,8 +484,12 @@ function animate() {
   drawStars();
   drawAurora();
   drawGlaciers();
+  drawDriftingFog();
   drawFrozenLake();
+  drawIceCaves();
+  drawFrozenPlatformsAndBridge();
   drawSnowBanks();
+  drawIceSparkles();
   updateAndDrawSnow();
 
   requestAnimationFrame(animate);
