@@ -56,6 +56,7 @@ let currentLevel = 1;
 let unlockedLevel = 1;
 let completedLevels = [];
 let levelCompleted = false;
+let isPaused = false;
 let level2Timer = 90;
 let level3Timer = 75;
 let level4Timer = 65;
@@ -1402,6 +1403,43 @@ function getNextLevelButtonBounds() {
   };
 }
 
+function getResumeButtonBounds() {
+  return {
+    x: width / 2 - 80,
+    y: height / 2 + 16,
+    w: 160,
+    h: 44,
+  };
+}
+
+function drawPauseOverlay() {
+  if (!isPaused || levelCompleted || iceCore.isGameOver) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(4, 14, 28, 0.72)";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#7ee3ff";
+  ctx.font = "bold 40px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("PAUSED", width / 2, height / 2 - 30);
+
+  const btn = getResumeButtonBounds();
+  ctx.fillStyle = "#1f8a5b";
+  ctx.beginPath();
+  ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#9effc6";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 16px 'Segoe UI', sans-serif";
+  ctx.fillText("RESUME", width / 2, btn.y + btn.h / 2);
+  ctx.restore();
+}
+
 function drawLevelCompletedOverlay() {
   if (!levelCompleted) return;
 
@@ -2342,8 +2380,10 @@ function animate() {
   const dt = 0.016;
   time += dt;
 
-  updatePlayer(dt);
-  updateIceCore(dt);
+  if (!isPaused) {
+    updatePlayer(dt);
+    updateIceCore(dt);
+  }
 
   drawSky();
   drawStars();
@@ -2356,10 +2396,10 @@ function animate() {
   drawFrozenPlatformsAndBridge();
   drawPyrometerMachine();
   drawTargetComboDisplay();
-  drawLevel2Elements(dt);
-  drawLevel3Elements(dt);
-  drawLevel4Elements(dt);
-  drawLevel5Elements(dt);
+  drawLevel2Elements(isPaused ? 0 : dt);
+  drawLevel3Elements(isPaused ? 0 : dt);
+  drawLevel4Elements(isPaused ? 0 : dt);
+  drawLevel5Elements(isPaused ? 0 : dt);
   drawFilaments();
   drawPlayer();
   drawSnowBanks();
@@ -2373,6 +2413,7 @@ function animate() {
   drawBeginnerInstructions();
   drawLevelCompletedOverlay();
   drawGameOverOverlay();
+  drawPauseOverlay();
 
   requestAnimationFrame(animate);
 }
@@ -2423,6 +2464,12 @@ function setupMenu() {
     showScreen("settingsScreen");
   });
 
+  document.getElementById("pauseBtn").addEventListener("click", () => {
+    if (!levelCompleted && !iceCore.isGameOver) {
+      isPaused = !isPaused;
+    }
+  });
+
   // Back buttons
   document.querySelectorAll("[data-back]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2467,6 +2514,15 @@ function setupMenu() {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+
+    // Resume button on Pause
+    if (isPaused) {
+      const pb = getResumeButtonBounds();
+      if (mx >= pb.x && mx <= pb.x + pb.w && my >= pb.y && my <= pb.y + pb.h) {
+        isPaused = false;
+      }
+      return;
+    }
 
     // Next Level button on Level Completed
     if (levelCompleted && currentLevel < 4) {
