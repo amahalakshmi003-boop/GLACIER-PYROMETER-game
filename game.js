@@ -35,6 +35,13 @@ const levels = {
     target2: ["yellow", "green", "red", "blue"],
     target3: ["red", "yellow", "blue", "green"],
   },
+  4: {
+    name: "Blizzard Pressure",
+    temp: "0.85 kT",
+    target: ["yellow", "red", "green", "blue"],
+    target2: ["blue", "green", "yellow", "red"],
+    target3: ["red", "blue", "green", "yellow"],
+  },
 };
 
 let currentLevel = 1;
@@ -42,6 +49,7 @@ let unlockedLevel = 1;
 let levelCompleted = false;
 let level2Timer = 90;
 let level3Timer = 75;
+let level4Timer = 65;
 let score = 0;
 
 // Player explorer state
@@ -723,10 +731,10 @@ function checkPuzzleMatch() {
       } else {
         pyrometerMachine.message = "BRIDGE 1 SAFE! Now solve Machine 2!";
       }
-    } else if (currentLevel === 3) {
+    } else if (currentLevel === 3 || currentLevel === 4) {
       if (pyrometerMachine2.puzzleSolved && pyrometerMachine3.puzzleSolved) {
         levelCompleted = true;
-        unlockedLevel = 4;
+        unlockedLevel = currentLevel + 1;
       } else {
         pyrometerMachine.message = "MACHINE 1 SOLVED! Solve Machines 2 & 3!";
       }
@@ -778,6 +786,7 @@ function resetGame() {
   levelCompleted = false;
   level2Timer = 90;
   level3Timer = 75;
+  level4Timer = 65;
   tempSystem.current = 0.85;
   tempSystem.targetReachedNotified = false;
   score = 0;
@@ -869,6 +878,82 @@ function checkPuzzle3Match() {
     pyrometerMachine.message = "MACHINE 3: WRONG MATCH! TRY AGAIN!";
     pyrometerMachine.messageTimer = 3.0;
   }
+}
+
+const snowHazards = [
+  { x: 180, y: 120, vx: 65, vy: 110, r: 12 },
+  { x: 520, y: 60, vx: -75, vy: 125, r: 14 },
+  { x: 820, y: 160, vx: 55, vy: 105, r: 12 },
+];
+
+function drawLevel4Elements(dt) {
+  if (currentLevel !== 4) return;
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame || levelCompleted || iceCore.isGameOver) return;
+
+  // Countdown timer (65s)
+  level4Timer = Math.max(0, level4Timer - dt);
+  if (level4Timer <= 0) {
+    iceCore.isGameOver = true;
+  }
+
+  ctx.save();
+  // Timer badge
+  ctx.fillStyle = "rgba(6, 24, 44, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(width / 2 - 70, 92, 140, 30, 8);
+  ctx.fill();
+  ctx.strokeStyle = level4Timer <= 15 ? "#ff4d5a" : "#7ee3ff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = level4Timer <= 15 ? "#ff4d5a" : "#e8f8ff";
+  ctx.font = "bold 14px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`TIME: ${Math.ceil(level4Timer)}s`, width / 2, 107);
+
+  // Moving snow hazards & snow cornices
+  for (const h of snowHazards) {
+    h.x += h.vx * dt;
+    h.y += h.vy * dt;
+    if (h.y > height * 0.88) {
+      h.y = -20;
+      h.x = Math.random() * width;
+    }
+    if (h.x > width + 20) h.x = -20;
+    if (h.x < -20) h.x = width + 20;
+
+    // Draw snowball / cornice hazard
+    ctx.fillStyle = "#e8f8ff";
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#7ee3ff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Player collision check
+    if (Math.hypot(player.x - h.x, player.y - 25 - h.y) < h.r + 16) {
+      h.y = -20;
+      h.x = Math.random() * width;
+      iceCore.health = Math.max(0, iceCore.health - 15);
+      pyrometerMachine.message = "HIT BY SNOW HAZARD! -15% CORE!";
+      pyrometerMachine.messageTimer = 2.0;
+      if (iceCore.health <= 0) iceCore.isGameOver = true;
+    }
+  }
+
+  // Strong drifting blizzard fog that temporarily hides temperature targets
+  const fogX = ((time * 95) % (width + 360)) - 180;
+  const fogGrad = ctx.createRadialGradient(fogX, height * 0.52, 20, fogX, height * 0.52, 190);
+  fogGrad.addColorStop(0, "rgba(220, 246, 255, 0.88)");
+  fogGrad.addColorStop(1, "rgba(220, 246, 255, 0)");
+  ctx.fillStyle = fogGrad;
+  ctx.beginPath();
+  ctx.ellipse(fogX, height * 0.52, 190, 65, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 }
 
 function drawLevel3Elements(dt) {
@@ -1952,6 +2037,7 @@ function animate() {
   drawTargetComboDisplay();
   drawLevel2Elements(dt);
   drawLevel3Elements(dt);
+  drawLevel4Elements(dt);
   drawFilaments();
   drawPlayer();
   drawSnowBanks();
@@ -2059,7 +2145,7 @@ function setupMenu() {
     const my = e.clientY - rect.top;
 
     // Next Level button on Level Completed
-    if (levelCompleted && currentLevel < 3) {
+    if (levelCompleted && currentLevel < 4) {
       const nb = getNextLevelButtonBounds();
       if (mx >= nb.x && mx <= nb.x + nb.w && my >= nb.y && my <= nb.y + nb.h) {
         const nextLvl = currentLevel + 1;
