@@ -52,6 +52,20 @@ const keys = {
   jump: false,
 };
 
+// Interactive Pyrometer Machine state
+const pyrometerMachine = {
+  activated: false,
+  activationTime: 0,
+  messageTimer: 0,
+  message: "",
+  slots: [
+    { name: "red", color: "#ff4d5a", glow: "rgba(255, 77, 90, 0.85)" },
+    { name: "blue", color: "#42c6ff", glow: "rgba(66, 198, 255, 0.85)" },
+    { name: "yellow", color: "#ffd447", glow: "rgba(255, 212, 71, 0.85)" },
+    { name: "green", color: "#47f08e", glow: "rgba(71, 240, 142, 0.85)" },
+  ],
+};
+
 function getLeftPlatform() {
   return { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
 }
@@ -523,6 +537,222 @@ function updateAndDrawSnow() {
   }
 }
 
+function getMachinePosition() {
+  const rightPlat = getRightPlatform();
+  return {
+    x: rightPlat.x + rightPlat.w * 0.55,
+    y: rightPlat.y,
+    w: 76,
+    h: 104,
+  };
+}
+
+function isPlayerNearMachine() {
+  const m = getMachinePosition();
+  return Math.abs(player.x - m.x) <= 75 && Math.abs(player.y - m.y) <= 60;
+}
+
+function activatePyrometerMachine() {
+  if (!isPlayerNearMachine()) return;
+  pyrometerMachine.activated = !pyrometerMachine.activated;
+  pyrometerMachine.activationTime = time;
+  pyrometerMachine.messageTimer = 4.0;
+  pyrometerMachine.message = pyrometerMachine.activated
+    ? "Pyrometer Activated! Thermal Core Calibrated."
+    : "Pyrometer Standby Mode.";
+
+  const hudTemp = document.getElementById("hudTemp");
+  const hudStatus = document.getElementById("gameStatusText");
+  if (hudTemp) {
+    hudTemp.textContent = pyrometerMachine.activated ? "+18.5°C" : levels[currentLevel].temp;
+  }
+  if (hudStatus) {
+    hudStatus.textContent = pyrometerMachine.message;
+  }
+}
+
+function drawPyrometerMachine() {
+  const m = getMachinePosition();
+  const x = m.x - m.w / 2;
+  const y = m.y - m.h;
+  const active = pyrometerMachine.activated;
+  const pulse = 0.55 + 0.45 * Math.sin(time * (active ? 6 : 2.5));
+
+  ctx.save();
+
+  // Ambient glowing aura behind the frozen futuristic machine
+  const aura = ctx.createRadialGradient(
+    m.x,
+    y + m.h * 0.45,
+    10,
+    m.x,
+    y + m.h * 0.45,
+    active ? 110 : 72
+  );
+  aura.addColorStop(0, active ? "rgba(94, 231, 255, 0.38)" : "rgba(94, 231, 255, 0.16)");
+  aura.addColorStop(1, "rgba(94, 231, 255, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(m.x, y + m.h * 0.45, active ? 110 : 72, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thermal scan beam when activated
+  if (active) {
+    const beamGrad = ctx.createLinearGradient(m.x, y - 40, m.x, y - 200);
+    beamGrad.addColorStop(0, "rgba(102, 236, 255, 0.45)");
+    beamGrad.addColorStop(1, "rgba(102, 236, 255, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(m.x - 10, y - 16);
+    ctx.lineTo(m.x + 10, y - 16);
+    ctx.lineTo(m.x + 34, y - 190);
+    ctx.lineTo(m.x - 34, y - 190);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Top futuristic thermal dish / antenna
+  ctx.strokeStyle = "#8ce4ff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(m.x, y);
+  ctx.lineTo(m.x, y - 18);
+  ctx.stroke();
+
+  ctx.fillStyle = active ? "#72f5ff" : "#4ea8c8";
+  ctx.beginPath();
+  ctx.arc(m.x, y - 20, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Main frozen futuristic chassis
+  const bodyGrad = ctx.createLinearGradient(x, y, x + m.w, y + m.h);
+  bodyGrad.addColorStop(0, "#d8f4ff");
+  bodyGrad.addColorStop(0.25, "#3a7ca5");
+  bodyGrad.addColorStop(1, "#123552");
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.roundRect(x, y, m.w, m.h, 10);
+  ctx.fill();
+
+  // Frosted outer trim border
+  ctx.strokeStyle = active ? "rgba(164, 244, 255, 0.95)" : "rgba(164, 228, 255, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Ice base pedestal
+  ctx.fillStyle = "#b8ecff";
+  ctx.beginPath();
+  ctx.roundRect(x - 6, m.y - 10, m.w + 12, 10, 4);
+  ctx.fill();
+
+  // Digital Temperature Display screen
+  const screenX = x + 10;
+  const screenY = y + 12;
+  const screenW = m.w - 20;
+  const screenH = 26;
+  ctx.fillStyle = "#061b2e";
+  ctx.beginPath();
+  ctx.roundRect(screenX, screenY, screenW, screenH, 5);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(110, 224, 255, 0.65)";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  const tempText = active ? "+18.5°C" : levels[currentLevel].temp;
+  ctx.fillStyle = active ? "#72ffba" : "#7ee3ff";
+  ctx.font = "bold 12px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(tempText, m.x, screenY + screenH / 2);
+
+  // Four colour slots: Red, Blue, Yellow, Green indicators
+  const slotStartX = x + 13;
+  const slotY = y + 48;
+  const slotGap = 15;
+  pyrometerMachine.slots.forEach((slot, idx) => {
+    const sx = slotStartX + idx * slotGap;
+
+    // Recessed slot housing
+    ctx.fillStyle = "#0a2238";
+    ctx.beginPath();
+    ctx.roundRect(sx - 5, slotY - 5, 10, 14, 3);
+    ctx.fill();
+
+    // Glowing indicator crystal
+    ctx.save();
+    ctx.shadowColor = slot.color;
+    ctx.shadowBlur = active ? 12 * pulse : 4;
+    ctx.fillStyle = slot.color;
+    ctx.globalAlpha = active ? 0.85 + 0.15 * pulse : 0.45;
+    ctx.beginPath();
+    ctx.arc(sx, slotY + 2, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // Control button to activate the machine
+  const btnX = m.x - 18;
+  const btnY = y + 70;
+  const btnW = 36;
+  const btnH = 16;
+  ctx.fillStyle = active ? "#22d3ee" : "#1d5b80";
+  ctx.beginPath();
+  ctx.roundRect(btnX, btnY, btnW, btnH, 5);
+  ctx.fill();
+  ctx.strokeStyle = "#d4f4ff";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 9px 'Segoe UI', sans-serif";
+  ctx.fillText(active ? "ON" : "ACTIVATE", m.x, btnY + btnH / 2 + 0.5);
+
+  // Interaction prompt when player is nearby
+  if (isPlayerNearMachine()) {
+    ctx.fillStyle = "rgba(6, 26, 46, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(m.x - 72, y - 48, 144, 22, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(126, 227, 255, 0.7)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e8f8ff";
+    ctx.font = "600 11px 'Segoe UI', sans-serif";
+    ctx.fillText("Press [E] to Activate", m.x, y - 37);
+  }
+
+  ctx.restore();
+}
+
+function drawMachineMessage(dt) {
+  if (pyrometerMachine.messageTimer <= 0) return;
+  pyrometerMachine.messageTimer = Math.max(0, pyrometerMachine.messageTimer - dt);
+
+  const alpha = Math.min(1, pyrometerMachine.messageTimer * 1.5);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const boxW = Math.min(380, width * 0.86);
+  const boxH = 40;
+  const boxX = (width - boxW) / 2;
+  const boxY = height * 0.16;
+
+  ctx.fillStyle = "rgba(8, 32, 56, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(114, 245, 255, 0.8)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "600 14px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pyrometerMachine.message, width / 2, boxY + boxH / 2);
+  ctx.restore();
+}
+
 function getBridgeY(x) {
   const leftPlat = getLeftPlatform();
   const rightPlat = getRightPlatform();
@@ -813,10 +1043,12 @@ function animate() {
   drawFrozenLake();
   drawIceCaves();
   drawFrozenPlatformsAndBridge();
+  drawPyrometerMachine();
   drawPlayer();
   drawSnowBanks();
   drawIceSparkles();
   updateAndDrawSnow();
+  drawMachineMessage(dt);
 
   requestAnimationFrame(animate);
 }
@@ -911,6 +1143,8 @@ function setupMenu() {
     } else if (e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
       keys.jump = true;
       e.preventDefault();
+    } else if (e.key === "e" || e.key === "E") {
+      activatePyrometerMachine();
     }
   });
 
