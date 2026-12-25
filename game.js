@@ -87,6 +87,14 @@ const tempSystem = {
   targetReachedNotified: false,
 };
 
+// Fragile Ice-Core Melting System
+const iceCore = {
+  health: 100,
+  maxHealth: 100,
+  isGameOver: false,
+  droplets: [],
+};
+
 function getLeftPlatform() {
   return { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
 }
@@ -691,6 +699,181 @@ function drawTargetComboDisplay() {
     ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
   });
+  ctx.restore();
+}
+
+function resetGame() {
+  iceCore.health = iceCore.maxHealth;
+  iceCore.isGameOver = false;
+  iceCore.droplets = [];
+  tempSystem.current = 0.85;
+  tempSystem.targetReachedNotified = false;
+  score = 0;
+  resetPuzzleSlots();
+  const hudScore = document.getElementById("hudScore");
+  const hudTemp = document.getElementById("hudTemp");
+  if (hudScore) hudScore.textContent = "0";
+  if (hudTemp) hudTemp.textContent = `${tempSystem.current.toFixed(2)} kT`;
+}
+
+function updateIceCore(dt) {
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame || iceCore.isGameOver) return;
+
+  const isTooHigh = tempSystem.current > tempSystem.safeMax;
+  const isSafe =
+    tempSystem.current >= tempSystem.safeMin &&
+    tempSystem.current <= tempSystem.safeMax;
+
+  if (isTooHigh) {
+    // Melt rapidly when temperature is too high
+    iceCore.health = Math.max(0, iceCore.health - 9 * dt);
+    if (Math.random() < 0.35) {
+      iceCore.droplets.push({
+        x: width * 0.19 + (Math.random() * 26 - 13),
+        y: height * 0.62 + 16,
+        vy: 45 + Math.random() * 45,
+        alpha: 0.9,
+      });
+    }
+  } else if (isSafe && iceCore.health < iceCore.maxHealth) {
+    // Slowly stabilize / recover when temperature returns to safe range
+    iceCore.health = Math.min(iceCore.maxHealth, iceCore.health + 2 * dt);
+  }
+
+  // Update melting droplets
+  for (let i = iceCore.droplets.length - 1; i >= 0; i--) {
+    const d = iceCore.droplets[i];
+    d.y += d.vy * dt;
+    d.alpha -= 0.9 * dt;
+    if (d.alpha <= 0 || d.y > height * 0.85) {
+      iceCore.droplets.splice(i, 1);
+    }
+  }
+
+  if (iceCore.health <= 0) {
+    iceCore.health = 0;
+    iceCore.isGameOver = true;
+  }
+}
+
+function drawIceCore() {
+  const cx = width * 0.19;
+  const cy = height * 0.62;
+  const healthRatio = iceCore.health / iceCore.maxHealth;
+  const scale = 0.55 + 0.45 * healthRatio;
+  const pulse = 0.6 + 0.4 * Math.sin(time * 3);
+
+  ctx.save();
+
+  // Outer glowing frost aura
+  const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 64 * scale);
+  aura.addColorStop(0, "rgba(130, 238, 255, 0.55)");
+  aura.addColorStop(1, "rgba(130, 238, 255, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 64 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Faceted glowing ice core crystal
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  const coreGrad = ctx.createLinearGradient(-22, -32, 22, 32);
+  coreGrad.addColorStop(0, "#ffffff");
+  coreGrad.addColorStop(0.5, "#7be4ff");
+  coreGrad.addColorStop(1, "#2a8ec4");
+  ctx.fillStyle = coreGrad;
+  ctx.shadowColor = "#7be4ff";
+  ctx.shadowBlur = 16 * pulse;
+  ctx.beginPath();
+  ctx.moveTo(0, -34);
+  ctx.lineTo(22, -10);
+  ctx.lineTo(16, 26);
+  ctx.lineTo(0, 36);
+  ctx.lineTo(-16, 26);
+  ctx.lineTo(-22, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Melting water droplets animation
+  for (const d of iceCore.droplets) {
+    ctx.fillStyle = `rgba(140, 232, 255, ${d.alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ice Core Health Bar
+  const barW = 110;
+  const barH = 10;
+  const barX = cx - barW / 2;
+  const barY = cy - 58;
+  ctx.fillStyle = "rgba(6, 24, 44, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(barX - 4, barY - 18, barW + 8, 32, 6);
+  ctx.fill();
+
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "bold 11px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`Ice Core: ${Math.ceil(iceCore.health)}%`, cx, barY - 6);
+
+  ctx.fillStyle = "#0b2238";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle =
+    iceCore.health > 35 ? "#42c6ff" : "#ff4d5a";
+  ctx.fillRect(barX, barY, barW * healthRatio, barH);
+
+  // Weak warning
+  if (iceCore.health <= 35 && iceCore.health > 0) {
+    ctx.fillStyle = `rgba(255, 77, 90, ${(0.7 + 0.3 * Math.sin(time * 8)).toFixed(2)})`;
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    ctx.fillText("WARNING: ICE CORE WEAK!", cx, cy + 52);
+  }
+
+  ctx.restore();
+}
+
+function getRestartButtonBounds() {
+  return {
+    x: width / 2 - 80,
+    y: height / 2 + 24,
+    w: 160,
+    h: 44,
+  };
+}
+
+function drawGameOverOverlay() {
+  if (!iceCore.isGameOver) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(4, 14, 28, 0.78)";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#ff4d5a";
+  ctx.font = "bold 42px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("GAME OVER", width / 2, height / 2 - 36);
+
+  ctx.fillStyle = "#d8f4ff";
+  ctx.font = "16px 'Segoe UI', sans-serif";
+  ctx.fillText("The fragile ice core melted completely!", width / 2, height / 2);
+
+  const btn = getRestartButtonBounds();
+  ctx.fillStyle = "#187bcd";
+  ctx.beginPath();
+  ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#b8ecff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 16px 'Segoe UI', sans-serif";
+  ctx.fillText("RESTART", width / 2, btn.y + btn.h / 2);
   ctx.restore();
 }
 
@@ -1355,6 +1538,7 @@ function animate() {
   time += dt;
 
   updatePlayer(dt);
+  updateIceCore(dt);
 
   drawSky();
   drawStars();
@@ -1363,6 +1547,7 @@ function animate() {
   drawDriftingFog();
   drawFrozenLake();
   drawIceCaves();
+  drawIceCore();
   drawFrozenPlatformsAndBridge();
   drawPyrometerMachine();
   drawTargetComboDisplay();
@@ -1374,6 +1559,7 @@ function animate() {
   drawMachineMessage(dt);
   drawSelectedFilamentBadge();
   drawTemperatureMeter();
+  drawGameOverOverlay();
 
   requestAnimationFrame(animate);
 }
@@ -1457,11 +1643,20 @@ function setupMenu() {
     createSnowflakes();
   });
 
-  // Mouse click to select a filament color or insert into a machine slot
+  // Mouse click to select a filament color, insert into a machine slot, adjust temp, or restart
   canvas.addEventListener("click", (e) => {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+
+    // Restart button on Game Over
+    if (iceCore.isGameOver) {
+      const rb = getRestartButtonBounds();
+      if (mx >= rb.x && mx <= rb.x + rb.w && my >= rb.y && my <= rb.y + rb.h) {
+        resetGame();
+      }
+      return;
+    }
 
     // Check if user clicked the Temperature Meter - or + buttons
     const tb = getTempMeterBounds();
