@@ -26,12 +26,50 @@ const levels = {
 
 let currentLevel = 1;
 
+// Player explorer state
+const player = {
+  x: 0,
+  y: 0,
+  width: 34,
+  height: 62,
+  speed: 190,
+  facing: 1, // 1 = right, -1 = left
+  isMoving: false,
+  walkTime: 0,
+  initialized: false,
+};
+
+const keys = {
+  left: false,
+  right: false,
+};
+
+function getLeftPlatform() {
+  return { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
+}
+
+function getRightPlatform() {
+  return { x: width * 0.59, y: height * 0.69, w: width * 0.14, h: 16 };
+}
+
+function positionPlayerOnPlatform() {
+  const plat = getLeftPlatform();
+  if (!player.initialized) {
+    player.x = plat.x + plat.w * 0.5;
+    player.initialized = true;
+  } else {
+    player.x = Math.max(player.width, Math.min(width - player.width, player.x));
+  }
+  player.y = plat.y;
+}
+
 function resizeCanvas() {
   width = window.innerWidth;
   height = window.innerHeight;
   canvas.width = width;
   canvas.height = height;
   createAtmosphere();
+  positionPlayerOnPlatform();
 }
 
 function createAtmosphere() {
@@ -330,8 +368,8 @@ function drawIceCaves() {
 }
 
 function drawFrozenPlatformsAndBridge() {
-  const leftPlat = { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
-  const rightPlat = { x: width * 0.59, y: height * 0.69, w: width * 0.14, h: 16 };
+  const leftPlat = getLeftPlatform();
+  const rightPlat = getRightPlatform();
 
   // Draw crystal ice arch bridge connecting the two frozen platforms
   ctx.save();
@@ -477,8 +515,225 @@ function updateAndDrawSnow() {
   }
 }
 
+function updatePlayer(dt) {
+  let moveDir = 0;
+  if (keys.left) moveDir -= 1;
+  if (keys.right) moveDir += 1;
+
+  player.isMoving = moveDir !== 0;
+
+  if (player.isMoving) {
+    player.facing = moveDir;
+    player.x += moveDir * player.speed * dt;
+    player.walkTime += dt * 9;
+  } else {
+    player.walkTime = 0;
+  }
+
+  // Keep player inside the screen horizontally
+  const margin = 24;
+  player.x = Math.max(margin, Math.min(width - margin, player.x));
+
+  // Align feet vertically with the platform / bridge surface
+  const leftPlat = getLeftPlatform();
+  const rightPlat = getRightPlatform();
+  if (player.x >= leftPlat.x - 10 && player.x <= leftPlat.x + leftPlat.w + 10) {
+    player.y = leftPlat.y;
+  } else if (player.x >= rightPlat.x - 10 && player.x <= rightPlat.x + rightPlat.w + 10) {
+    player.y = rightPlat.y;
+  } else if (player.x > leftPlat.x + leftPlat.w && player.x < rightPlat.x) {
+    // Follow the quadratic arch bridge curve
+    const t = (player.x - (leftPlat.x + leftPlat.w)) / (rightPlat.x - (leftPlat.x + leftPlat.w));
+    const y0 = leftPlat.y;
+    const y2 = rightPlat.y;
+    const y1 = Math.min(y0, y2) - 24;
+    player.y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * y1 + t * t * y2;
+  } else {
+    // Gently rest on the lower snow ground level if walking beyond platforms
+    player.y = height * 0.82;
+  }
+}
+
+function drawPlayer() {
+  const bob = player.isMoving
+    ? Math.abs(Math.sin(player.walkTime)) * -4
+    : Math.sin(time * 2.6) * -1.8;
+  const legSwing = player.isMoving ? Math.sin(player.walkTime) * 8 : 0;
+  const armSwing = player.isMoving ? Math.sin(player.walkTime) * -0.45 : Math.sin(time * 2.2) * 0.05;
+  const scarfWave = Math.sin(time * (player.isMoving ? 10 : 4)) * (player.isMoving ? 6 : 3);
+
+  ctx.save();
+  ctx.translate(player.x, player.y + bob);
+
+  // Soft contact shadow on the ice platform
+  ctx.fillStyle = "rgba(8, 36, 62, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, -bob, 16, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flip horizontally to face left or right
+  ctx.scale(player.facing, 1);
+
+  // Fluttering scarf tail behind the explorer
+  ctx.strokeStyle = "#f7b538";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-4, -36);
+  ctx.quadraticCurveTo(-16, -34 + scarfWave * 0.5, -26, -26 + scarfWave);
+  ctx.stroke();
+
+  // Winter expedition backpack
+  ctx.fillStyle = "#31495e";
+  ctx.beginPath();
+  ctx.roundRect(-17, -40, 11, 22, 4);
+  ctx.fill();
+  ctx.fillStyle = "#6ce0ff";
+  ctx.fillRect(-15, -36, 4, 8); // glowing mini thermal cell
+
+  // Back leg & boot
+  ctx.strokeStyle = "#1b3146";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-4, -18);
+  ctx.lineTo(-4 - legSwing, -4);
+  ctx.stroke();
+  ctx.fillStyle = "#4b2e24";
+  ctx.beginPath();
+  ctx.roundRect(-8 - legSwing, -6, 11, 6, 3);
+  ctx.fill();
+
+  // Front leg & boot
+  ctx.strokeStyle = "#264660";
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(4, -18);
+  ctx.lineTo(4 + legSwing, -4);
+  ctx.stroke();
+  ctx.fillStyle = "#5c392b";
+  ctx.beginPath();
+  ctx.roundRect(0 + legSwing, -6, 11, 6, 3);
+  ctx.fill();
+
+  // Warm crimson winter parka body
+  const parkaGrad = ctx.createLinearGradient(-12, -40, 12, -14);
+  parkaGrad.addColorStop(0, "#e64848");
+  parkaGrad.addColorStop(1, "#a8242c");
+  ctx.fillStyle = parkaGrad;
+  ctx.beginPath();
+  ctx.roundRect(-11, -39, 22, 25, 8);
+  ctx.fill();
+
+  // White fur trim at bottom hem of parka
+  ctx.fillStyle = "#eef7fc";
+  ctx.beginPath();
+  ctx.roundRect(-12, -18, 24, 5, 3);
+  ctx.fill();
+
+  // Parka center zipper
+  ctx.strokeStyle = "#f7d4d4";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(2, -37);
+  ctx.lineTo(2, -16);
+  ctx.stroke();
+
+  // Scarf collar
+  ctx.fillStyle = "#f7b538";
+  ctx.beginPath();
+  ctx.roundRect(-10, -41, 20, 7, 4);
+  ctx.fill();
+
+  // Head & rosy cheek
+  ctx.fillStyle = "#ffdac1";
+  ctx.beginPath();
+  ctx.arc(1, -50, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(244, 130, 130, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(5, -47, 3, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye (with occasional gentle blink)
+  const isBlinking = Math.sin(time * 0.9) > 0.97;
+  ctx.fillStyle = "#172636";
+  if (isBlinking) {
+    ctx.fillRect(3, -50, 4, 1.5);
+  } else {
+    ctx.beginPath();
+    ctx.arc(5, -50, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Winter knit hat / hood with white fur cuff
+  ctx.fillStyle = "#c93038";
+  ctx.beginPath();
+  ctx.arc(0, -52, 11.5, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Hat pom-pom
+  ctx.fillStyle = "#f5fbff";
+  ctx.beginPath();
+  ctx.arc(-8, -61, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Fur trim rim
+  ctx.fillStyle = "#f2f9fd";
+  ctx.beginPath();
+  ctx.roundRect(-11, -56, 23, 5, 3);
+  ctx.fill();
+
+  // Glowing expedition goggles on the hat
+  ctx.fillStyle = "#223447";
+  ctx.beginPath();
+  ctx.roundRect(-3, -60, 13, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath();
+  ctx.roundRect(-1, -59, 4.5, 4, 2);
+  ctx.roundRect(5, -59, 4.5, 4, 2);
+  ctx.fill();
+
+  // Front arm holding the glacier pyrometer scanner
+  ctx.save();
+  ctx.translate(4, -33);
+  ctx.rotate(armSwing);
+
+  ctx.strokeStyle = "#d93b3f";
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(10, 8);
+  ctx.stroke();
+
+  // Warm mitten
+  ctx.fillStyle = "#3a4f63";
+  ctx.beginPath();
+  ctx.arc(11, 9, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Handheld Glacier Pyrometer device
+  ctx.fillStyle = "#d4eef8";
+  ctx.beginPath();
+  ctx.roundRect(12, 4, 9, 6, 2);
+  ctx.fill();
+  ctx.fillStyle = "#5ee7ff";
+  ctx.beginPath();
+  ctx.arc(21, 7, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+  ctx.restore();
+}
+
 function animate() {
-  time += 0.016;
+  const dt = 0.016;
+  time += dt;
+
+  updatePlayer(dt);
 
   drawSky();
   drawStars();
@@ -488,6 +743,7 @@ function animate() {
   drawFrozenLake();
   drawIceCaves();
   drawFrozenPlatformsAndBridge();
+  drawPlayer();
   drawSnowBanks();
   drawIceSparkles();
   updateAndDrawSnow();
@@ -574,10 +830,22 @@ function setupMenu() {
     createSnowflakes();
   });
 
-  // Escape key returns to Main Menu
+  // Keyboard controls for walking left/right and Escape to return to menu
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       showScreen("mainMenu");
+    } else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      keys.left = true;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      keys.right = true;
+    }
+  });
+
+  document.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      keys.left = false;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      keys.right = false;
     }
   });
 }
