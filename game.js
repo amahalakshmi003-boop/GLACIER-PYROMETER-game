@@ -30,9 +30,16 @@ let currentLevel = 1;
 const player = {
   x: 0,
   y: 0,
+  vx: 0,
+  vy: 0,
   width: 34,
   height: 62,
-  speed: 190,
+  maxSpeed: 230,
+  accel: 1400,
+  friction: 1100,
+  jumpForce: -460,
+  gravity: 1150,
+  onGround: true,
   facing: 1, // 1 = right, -1 = left
   isMoving: false,
   walkTime: 0,
@@ -42,6 +49,7 @@ const player = {
 const keys = {
   left: false,
   right: false,
+  jump: false,
 };
 
 function getLeftPlatform() {
@@ -515,43 +523,105 @@ function updateAndDrawSnow() {
   }
 }
 
+function getBridgeY(x) {
+  const leftPlat = getLeftPlatform();
+  const rightPlat = getRightPlatform();
+  const startX = leftPlat.x + leftPlat.w;
+  const endX = rightPlat.x;
+  if (x < startX || x > endX) return null;
+  const t = (x - startX) / (endX - startX);
+  const y0 = leftPlat.y;
+  const y2 = rightPlat.y;
+  const y1 = Math.min(y0, y2) - 24;
+  return (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * y1 + t * t * y2;
+}
+
+function getSurfaceY(x) {
+  const leftPlat = getLeftPlatform();
+  const rightPlat = getRightPlatform();
+  if (x >= leftPlat.x - 10 && x <= leftPlat.x + leftPlat.w + 10) {
+    return leftPlat.y;
+  }
+  if (x >= rightPlat.x - 10 && x <= rightPlat.x + rightPlat.w + 10) {
+    return rightPlat.y;
+  }
+  const bridgeY = getBridgeY(x);
+  if (bridgeY !== null) {
+    return bridgeY;
+  }
+  return null;
+}
+
 function updatePlayer(dt) {
+  const prevY = player.y;
   let moveDir = 0;
   if (keys.left) moveDir -= 1;
   if (keys.right) moveDir += 1;
 
-  player.isMoving = moveDir !== 0;
+  // Smooth horizontal acceleration and friction
+  if (moveDir !== 0) {
+    player.vx += moveDir * player.accel * dt;
+    player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+    player.facing = moveDir;
+  } else {
+    if (player.vx > 0) {
+      player.vx = Math.max(0, player.vx - player.friction * dt);
+    } else if (player.vx < 0) {
+      player.vx = Math.min(0, player.vx + player.friction * dt);
+    }
+  }
+
+  player.x += player.vx * dt;
+  player.isMoving = Math.abs(player.vx) > 8 && player.onGround;
 
   if (player.isMoving) {
-    player.facing = moveDir;
-    player.x += moveDir * player.speed * dt;
-    player.walkTime += dt * 9;
-  } else {
+    player.walkTime += dt * (7 + (Math.abs(player.vx) / player.maxSpeed) * 4);
+  } else if (player.onGround) {
     player.walkTime = 0;
   }
 
-  // Keep player inside the screen horizontally
+  // Keep player strictly inside the game screen horizontally
   const margin = 24;
-  player.x = Math.max(margin, Math.min(width - margin, player.x));
-
-  // Align feet vertically with the platform / bridge surface
-  const leftPlat = getLeftPlatform();
-  const rightPlat = getRightPlatform();
-  if (player.x >= leftPlat.x - 10 && player.x <= leftPlat.x + leftPlat.w + 10) {
-    player.y = leftPlat.y;
-  } else if (player.x >= rightPlat.x - 10 && player.x <= rightPlat.x + rightPlat.w + 10) {
-    player.y = rightPlat.y;
-  } else if (player.x > leftPlat.x + leftPlat.w && player.x < rightPlat.x) {
-    // Follow the quadratic arch bridge curve
-    const t = (player.x - (leftPlat.x + leftPlat.w)) / (rightPlat.x - (leftPlat.x + leftPlat.w));
-    const y0 = leftPlat.y;
-    const y2 = rightPlat.y;
-    const y1 = Math.min(y0, y2) - 24;
-    player.y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * y1 + t * t * y2;
-  } else {
-    // Gently rest on the lower snow ground level if walking beyond platforms
-    player.y = height * 0.82;
+  if (player.x < margin) {
+    player.x = margin;
+    player.vx = Math.max(0, player.vx);
+  } else if (player.x > width - margin) {
+    player.x = width - margin;
+    player.vx = Math.min(0, player.vx);
   }
+
+  // Jumping with SPACE (only when standing on ground/platform)
+  if (keys.jump && player.onGround) {
+    player.vy = player.jumpForce;
+    player.onGround = false;
+  }
+
+  // Apply gravity
+  player.vy += player.gravity * dt;
+  player.y += player.vy * dt;
+
+  // Solid collision with ice platforms and crystal arch bridge
+  const groundY = height * 0.84;
+  const platY = getSurfaceY(player.x);
+  let landed = false;
+
+  if (platY !== null && player.vy >= 0 && prevY <= platY + 12 && player.y >= platY) {
+    player.y = platY;
+    player.vy = 0;
+    landed = true;
+  } else if (platY !== null && player.onGround && Math.abs(player.y - platY) <= 18) {
+    // Smoothly hug the curved bridge while walking across
+    player.y = platY;
+    player.vy = 0;
+    landed = true;
+  } else if (player.y >= groundY) {
+    // Solid lower snow ground collision
+    player.y = groundY;
+    player.vy = 0;
+    landed = true;
+  }
+
+  player.onGround = landed;
 }
 
 function drawPlayer() {
@@ -830,7 +900,7 @@ function setupMenu() {
     createSnowflakes();
   });
 
-  // Keyboard controls for walking left/right and Escape to return to menu
+  // Keyboard controls for walking left/right, jumping, and Escape to return to menu
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       showScreen("mainMenu");
@@ -838,6 +908,9 @@ function setupMenu() {
       keys.left = true;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       keys.right = true;
+    } else if (e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      keys.jump = true;
+      e.preventDefault();
     }
   });
 
@@ -846,6 +919,8 @@ function setupMenu() {
       keys.left = false;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       keys.right = false;
+    } else if (e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      keys.jump = false;
     }
   });
 }
