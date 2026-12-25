@@ -54,12 +54,53 @@ const levels = {
 
 let currentLevel = 1;
 let unlockedLevel = 1;
+let completedLevels = [];
 let levelCompleted = false;
 let level2Timer = 90;
 let level3Timer = 75;
 let level4Timer = 65;
 let level5Timer = 55;
 let score = 0;
+
+function loadProgress() {
+  try {
+    const saved = localStorage.getItem("glacierPyrometerProgress");
+    if (saved) {
+      const data = JSON.parse(saved);
+      if (typeof data.unlockedLevel === "number") unlockedLevel = Math.max(1, data.unlockedLevel);
+      if (Array.isArray(data.completedLevels)) completedLevels = data.completedLevels;
+      if (typeof data.score === "number") score = data.score;
+    }
+  } catch (e) {
+    // Ignore storage errors
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(
+      "glacierPyrometerProgress",
+      JSON.stringify({ unlockedLevel, completedLevels, score })
+    );
+  } catch (e) {
+    // Ignore storage errors
+  }
+}
+
+function updateLevelCardsUI() {
+  document.querySelectorAll(".level-card").forEach((card) => {
+    const lvl = Number(card.getAttribute("data-level"));
+    const meta = card.querySelector(".level-meta");
+    if (!meta) return;
+    if (completedLevels.includes(lvl)) {
+      meta.textContent = "Completed ✓ · Replay";
+    } else if (lvl <= unlockedLevel) {
+      meta.textContent = "Unlocked · Play";
+    } else {
+      meta.textContent = "Locked 🔒";
+    }
+  });
+}
 
 // Player explorer state
 const player = {
@@ -803,18 +844,31 @@ function checkPuzzleMatch() {
     score += 100;
     if (currentLevel === 1) {
       levelCompleted = true;
+      score += 50; // Speed bonus
+      if (!completedLevels.includes(1)) completedLevels.push(1);
       if (unlockedLevel < 2) unlockedLevel = 2;
+      saveProgress();
+      updateLevelCardsUI();
     } else if (currentLevel === 2) {
       if (pyrometerMachine2.puzzleSolved) {
         levelCompleted = true;
+        score += Math.ceil(level2Timer) * 2;
+        if (!completedLevels.includes(2)) completedLevels.push(2);
         if (unlockedLevel < 3) unlockedLevel = 3;
+        saveProgress();
+        updateLevelCardsUI();
       } else {
         pyrometerMachine.message = "BRIDGE 1 SAFE! Now solve Machine 2!";
       }
     } else if (currentLevel === 3 || currentLevel === 4) {
       if (pyrometerMachine2.puzzleSolved && pyrometerMachine3.puzzleSolved) {
         levelCompleted = true;
-        unlockedLevel = currentLevel + 1;
+        const tLeft = currentLevel === 3 ? level3Timer : level4Timer;
+        score += Math.ceil(tLeft) * 2;
+        if (!completedLevels.includes(currentLevel)) completedLevels.push(currentLevel);
+        unlockedLevel = Math.max(unlockedLevel, currentLevel + 1);
+        saveProgress();
+        updateLevelCardsUI();
       } else {
         pyrometerMachine.message = "MACHINE 1 SOLVED! Solve Machines 2 & 3!";
       }
@@ -1369,7 +1423,7 @@ function drawLevelCompletedOverlay() {
   ctx.font = "16px 'Segoe UI', sans-serif";
   const subText =
     currentLevel === 5
-      ? "YOU ARE THE GLACIER MASTER!"
+      ? `YOU ARE THE GLACIER MASTER! | FINAL SCORE: ${score}`
       : currentLevel < 5
       ? `Level ${currentLevel}: ${levels[currentLevel].name} Cleared! Level ${currentLevel + 1} Unlocked!`
       : `All Glacier Sectors Stabilized!`;
@@ -2613,6 +2667,8 @@ function setupMenu() {
 }
 
 window.addEventListener("resize", resizeCanvas);
+loadProgress();
 resizeCanvas();
 setupMenu();
+updateLevelCardsUI();
 animate();
