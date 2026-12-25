@@ -612,12 +612,62 @@ function drawIceSparkles() {
   ctx.restore();
 }
 
+function getLevelWeather() {
+  switch (currentLevel) {
+    case 1:
+      return { windX: 0.25, snowSpeed: 1.0, fogAlpha: 0.12, stormStreaks: 0, iceParticles: 10 };
+    case 2:
+      return { windX: 0.95, snowSpeed: 1.25, fogAlpha: 0.22, stormStreaks: 4, iceParticles: 14 };
+    case 3:
+      return { windX: 1.65, snowSpeed: 1.45, fogAlpha: 0.28, stormStreaks: 8, iceParticles: 20 };
+    case 4:
+      return { windX: 2.8, snowSpeed: 1.85, fogAlpha: 0.38, stormStreaks: 16, iceParticles: 24 };
+    case 5:
+      return { windX: 3.4, snowSpeed: 2.1, fogAlpha: 0.42, stormStreaks: 22, iceParticles: 30 };
+    default:
+      return { windX: 0.4, snowSpeed: 1.0, fogAlpha: 0.15, stormStreaks: 0, iceParticles: 10 };
+  }
+}
+
+function drawWindAndIceParticles() {
+  const w = getLevelWeather();
+  ctx.save();
+
+  // Diagonal snowstorm wind streaks
+  if (w.stormStreaks > 0) {
+    ctx.strokeStyle = "rgba(224, 248, 255, 0.16)";
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < w.stormStreaks; i++) {
+      const sx = ((i * 197 + time * (180 + w.windX * 90)) % (width + 120)) - 60;
+      const sy = ((i * 113 + time * 95) % (height + 80)) - 40;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 26 + w.windX * 6, sy + 10);
+      ctx.stroke();
+    }
+  }
+
+  // Glowing ice particles floating in the glacier air
+  for (let i = 0; i < w.iceParticles; i++) {
+    const px = ((i * 151 + time * (18 + w.windX * 14)) % width);
+    const py = ((i * 89 + Math.sin(time * 1.4 + i) * 28) % (height * 0.85));
+    const glow = 0.45 + 0.55 * Math.sin(time * 3 + i);
+    ctx.fillStyle = `rgba(130, 238, 255, ${(glow * 0.65).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(px, Math.abs(py), 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function updateAndDrawSnow() {
   if (!settings.showSnow) return;
+  const w = getLevelWeather();
 
   for (const flake of snowflakes) {
-    flake.y += flake.speedY;
-    flake.x += flake.speedX + Math.sin(time * 0.8 + flake.y * 0.01) * 0.25;
+    flake.y += flake.speedY * w.snowSpeed;
+    flake.x += flake.speedX + w.windX + Math.sin(time * 0.8 + flake.y * 0.01) * 0.25;
 
     if (flake.y > height + 5) {
       flake.y = -5;
@@ -2200,6 +2250,7 @@ function animate() {
   drawPlayer();
   drawSnowBanks();
   drawIceSparkles();
+  drawWindAndIceParticles();
   updateAndDrawSnow();
   drawMachineMessage(dt);
   drawSelectedFilamentBadge();
