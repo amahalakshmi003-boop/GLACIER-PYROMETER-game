@@ -42,6 +42,14 @@ const levels = {
     target2: ["blue", "green", "yellow", "red"],
     target3: ["red", "blue", "green", "yellow"],
   },
+  5: {
+    name: "Glacier Pyrometer",
+    temp: "0.85 kT",
+    target: ["red", "green", "blue", "yellow"],
+    target2: ["blue", "red", "yellow", "green"],
+    target3: ["yellow", "blue", "green", "red"],
+    target4: ["green", "yellow", "red", "blue"],
+  },
 };
 
 let currentLevel = 1;
@@ -50,6 +58,7 @@ let levelCompleted = false;
 let level2Timer = 90;
 let level3Timer = 75;
 let level4Timer = 65;
+let level5Timer = 55;
 let score = 0;
 
 // Player explorer state
@@ -108,6 +117,18 @@ const pyrometerMachine2 = {
 
 // Third Pyrometer Machine for Level 3 (Shattered Temperature)
 const pyrometerMachine3 = {
+  activated: false,
+  puzzleSolved: false,
+  slots: [
+    { name: "red", color: "#ff4d5a", insertedColor: null },
+    { name: "blue", color: "#42c6ff", insertedColor: null },
+    { name: "yellow", color: "#ffd447", insertedColor: null },
+    { name: "green", color: "#47f08e", insertedColor: null },
+  ],
+};
+
+// Fourth Pyrometer Machine for Level 5 (Glacier Pyrometer)
+const pyrometerMachine4 = {
   activated: false,
   puzzleSolved: false,
   slots: [
@@ -694,6 +715,11 @@ function resetPuzzleSlots() {
   });
   pyrometerMachine3.activated = false;
   pyrometerMachine3.puzzleSolved = false;
+  pyrometerMachine4.slots.forEach((s) => {
+    s.insertedColor = null;
+  });
+  pyrometerMachine4.activated = false;
+  pyrometerMachine4.puzzleSolved = false;
   pyrometerMachine.message = "Slots reset! Insert filaments to match the target.";
   pyrometerMachine.messageTimer = 2.5;
 }
@@ -787,6 +813,7 @@ function resetGame() {
   level2Timer = 90;
   level3Timer = 75;
   level4Timer = 65;
+  level5Timer = 55;
   tempSystem.current = 0.85;
   tempSystem.targetReachedNotified = false;
   score = 0;
@@ -885,6 +912,130 @@ const snowHazards = [
   { x: 520, y: 60, vx: -75, vy: 125, r: 14 },
   { x: 820, y: 160, vx: 55, vy: 105, r: 12 },
 ];
+
+function getMachine4Position() {
+  return {
+    x: width * 0.78,
+    y: height * 0.56,
+    w: 76,
+    h: 104,
+  };
+}
+
+function checkPuzzle4Match() {
+  const target = levels[5].target4;
+  const allFilled = pyrometerMachine4.slots.every((s) => s.insertedColor !== null);
+  if (!allFilled) {
+    pyrometerMachine.message = "Fill all 4 slots on Machine 4!";
+    pyrometerMachine.messageTimer = 2.5;
+    return;
+  }
+  const isMatch = pyrometerMachine4.slots.every((s, idx) => s.insertedColor === target[idx]);
+  if (isMatch) {
+    pyrometerMachine4.activated = true;
+    pyrometerMachine4.puzzleSolved = true;
+    score += 100;
+    const hudScore = document.getElementById("hudScore");
+    if (hudScore) hudScore.textContent = String(score);
+    if (
+      pyrometerMachine.puzzleSolved &&
+      pyrometerMachine2.puzzleSolved &&
+      pyrometerMachine3.puzzleSolved
+    ) {
+      levelCompleted = true;
+      pyrometerMachine.message = "YOU ARE THE GLACIER MASTER!";
+    } else {
+      pyrometerMachine.message = "MACHINE 4 SOLVED! Finish remaining machines!";
+    }
+    pyrometerMachine.messageTimer = 4.0;
+  } else {
+    pyrometerMachine4.activated = false;
+    pyrometerMachine4.puzzleSolved = false;
+    pyrometerMachine.message = "MACHINE 4: WRONG MATCH! TRY AGAIN!";
+    pyrometerMachine.messageTimer = 3.0;
+  }
+}
+
+function drawLevel5Elements(dt) {
+  if (currentLevel !== 5) return;
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame || levelCompleted || iceCore.isGameOver) return;
+
+  // Challenging 55s countdown timer
+  level5Timer = Math.max(0, level5Timer - dt);
+  if (level5Timer <= 0) {
+    iceCore.isGameOver = true;
+  }
+
+  ctx.save();
+  ctx.fillStyle = "rgba(6, 24, 44, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(width / 2 - 70, 92, 140, 30, 8);
+  ctx.fill();
+  ctx.strokeStyle = level5Timer <= 15 ? "#ff4d5a" : "#7ee3ff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = level5Timer <= 15 ? "#ff4d5a" : "#e8f8ff";
+  ctx.font = "bold 14px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`TIME: ${Math.ceil(level5Timer)}s`, width / 2, 107);
+
+  // Draw Machine 4 (Upper Summit)
+  const m = getMachine4Position();
+  const x = m.x - m.w / 2;
+  const y = m.y - m.h;
+  ctx.fillStyle = pyrometerMachine4.activated ? "#1f6f8b" : "#123552";
+  ctx.beginPath();
+  ctx.roundRect(x, y, m.w, m.h, 10);
+  ctx.fill();
+  ctx.strokeStyle = pyrometerMachine4.activated ? "#47f08e" : "#8ce4ff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#061b2e";
+  ctx.fillRect(x + 10, y + 12, m.w - 20, 24);
+  ctx.fillStyle = pyrometerMachine4.activated ? "#47f08e" : "#7ee3ff";
+  ctx.font = "bold 11px 'Segoe UI', sans-serif";
+  ctx.fillText(pyrometerMachine4.activated ? "2.10 kT" : "0.85 kT", m.x, y + 24);
+
+  pyrometerMachine4.slots.forEach((slot, idx) => {
+    const sx = x + 13 + idx * 15;
+    const sy = y + 50;
+    ctx.fillStyle = slot.insertedColor ? filamentColors[slot.insertedColor] : "#163854";
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = "rgba(6, 24, 44, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(m.x - 58, y - 40, 116, 24, 6);
+  ctx.fill();
+  levels[5].target4.forEach((c, idx) => {
+    ctx.fillStyle = filamentColors[c];
+    ctx.beginPath();
+    ctx.arc(m.x - 38 + idx * 25, y - 28, 5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 4th fragile ice core
+  const cx = width * 0.34;
+  const cy = height * 0.48;
+  ctx.fillStyle = "#7be4ff";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 22);
+  ctx.lineTo(cx + 14, cy);
+  ctx.lineTo(cx, cy + 24);
+  ctx.lineTo(cx - 14, cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "bold 10px 'Segoe UI', sans-serif";
+  ctx.fillText(`Core 4: ${Math.ceil(iceCore.health)}%`, cx, cy - 30);
+
+  ctx.restore();
+}
 
 function drawLevel4Elements(dt) {
   if (currentLevel !== 4) return;
@@ -1146,14 +1297,20 @@ function drawLevelCompletedOverlay() {
   ctx.font = "bold 40px 'Segoe UI', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("LEVEL COMPLETED!", width / 2, height / 2 - 44);
+  ctx.fillText(
+    currentLevel === 5 ? "FINAL LEVEL COMPLETED!" : "LEVEL COMPLETED!",
+    width / 2,
+    height / 2 - 44
+  );
 
   ctx.fillStyle = "#e8f8ff";
   ctx.font = "16px 'Segoe UI', sans-serif";
   const subText =
-    currentLevel < 3
+    currentLevel === 5
+      ? "YOU ARE THE GLACIER MASTER!"
+      : currentLevel < 5
       ? `Level ${currentLevel}: ${levels[currentLevel].name} Cleared! Level ${currentLevel + 1} Unlocked!`
-      : `Level 3 Cleared! Level 4 Unlocked!`;
+      : `All Glacier Sectors Stabilized!`;
   ctx.fillText(subText, width / 2, height / 2 - 4);
 
   if (currentLevel < 3) {
@@ -2038,6 +2195,7 @@ function animate() {
   drawLevel2Elements(dt);
   drawLevel3Elements(dt);
   drawLevel4Elements(dt);
+  drawLevel5Elements(dt);
   drawFilaments();
   drawPlayer();
   drawSnowBanks();
@@ -2195,6 +2353,28 @@ function setupMenu() {
         pyrometerMachine.selectedFilament = f.name;
         pyrometerMachine.message = `Selected ${f.name.toUpperCase()} filament! Click the machine to insert.`;
         pyrometerMachine.messageTimer = 3.0;
+        return;
+      }
+    }
+
+    if (currentLevel === 5) {
+      const m4 = getMachine4Position();
+      const m4x = m4.x - m4.w / 2;
+      const m4y = m4.y - m4.h;
+      if (mx >= m4x && mx <= m4x + m4.w && my >= m4y && my <= m4.y) {
+        if (pyrometerMachine.selectedFilament) {
+          const nextIdx = pyrometerMachine4.slots.findIndex((s) => s.insertedColor === null);
+          if (nextIdx !== -1) {
+            pyrometerMachine4.slots[nextIdx].insertedColor = pyrometerMachine.selectedFilament;
+            pyrometerMachine.message = `Machine 4: Inserted ${pyrometerMachine.selectedFilament.toUpperCase()}!`;
+            pyrometerMachine.messageTimer = 2.0;
+            if (pyrometerMachine4.slots.every((s) => s.insertedColor !== null)) {
+              checkPuzzle4Match();
+            }
+          }
+        } else {
+          checkPuzzle4Match();
+        }
         return;
       }
     }
