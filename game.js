@@ -76,6 +76,17 @@ const filamentColors = {
   green: "#47f08e",
 };
 
+// Temperature Controls System (in kilo-temperature, kT)
+const tempSystem = {
+  current: 0.85,
+  min: 0.20,
+  max: 2.20,
+  safeMin: 1.20,
+  safeMax: 1.50,
+  step: 0.05,
+  targetReachedNotified: false,
+};
+
 function getLeftPlatform() {
   return { x: width * 0.28, y: height * 0.71, w: width * 0.13, h: 16 };
 }
@@ -638,13 +649,15 @@ function checkPuzzleMatch() {
     pyrometerMachine.activated = true;
     pyrometerMachine.puzzleSolved = true;
     pyrometerMachine.activationTime = time;
-    pyrometerMachine.message = "CORRECT MATCH!";
+    tempSystem.current = 1.35; // Calibrates into the safe target range!
+    tempSystem.targetReachedNotified = true;
+    pyrometerMachine.message = "CORRECT MATCH! TARGET TEMPERATURE REACHED!";
     pyrometerMachine.messageTimer = 4.5;
     score += 100;
     const hudScore = document.getElementById("hudScore");
     const hudTemp = document.getElementById("hudTemp");
     if (hudScore) hudScore.textContent = String(score);
-    if (hudTemp) hudTemp.textContent = "+18.5°C";
+    if (hudTemp) hudTemp.textContent = `${tempSystem.current.toFixed(2)} kT`;
   } else {
     pyrometerMachine.activated = false;
     pyrometerMachine.puzzleSolved = false;
@@ -678,6 +691,143 @@ function drawTargetComboDisplay() {
     ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
   });
+  ctx.restore();
+}
+
+function getTemperatureStatus() {
+  if (tempSystem.current < tempSystem.safeMin) {
+    return { label: "TOO LOW", color: "#42c6ff" };
+  }
+  if (tempSystem.current > tempSystem.safeMax) {
+    return { label: "TOO HIGH", color: "#ff4d5a" };
+  }
+  return { label: "SAFE / CORRECT", color: "#47f08e" };
+}
+
+function adjustTemperature(delta) {
+  tempSystem.current = Math.max(
+    tempSystem.min,
+    Math.min(tempSystem.max, Number((tempSystem.current + delta).toFixed(2)))
+  );
+
+  const hudTemp = document.getElementById("hudTemp");
+  if (hudTemp) {
+    hudTemp.textContent = `${tempSystem.current.toFixed(2)} kT`;
+  }
+
+  const inSafe =
+    tempSystem.current >= tempSystem.safeMin &&
+    tempSystem.current <= tempSystem.safeMax;
+
+  if (inSafe && !tempSystem.targetReachedNotified) {
+    tempSystem.targetReachedNotified = true;
+    pyrometerMachine.message = "TARGET TEMPERATURE REACHED!";
+    pyrometerMachine.messageTimer = 3.5;
+  } else if (!inSafe) {
+    tempSystem.targetReachedNotified = false;
+  }
+}
+
+function getTempMeterBounds() {
+  return {
+    x: width - 250,
+    y: height - 120,
+    w: 230,
+    h: 96,
+  };
+}
+
+function drawTemperatureMeter() {
+  const b = getTempMeterBounds();
+  const status = getTemperatureStatus();
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 30, 52, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 12);
+  ctx.fill();
+  ctx.strokeStyle = status.color;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  // Header: Kilo Temperature + Status Indicator
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "bold 13px 'Segoe UI', sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`Kilo Temp: ${tempSystem.current.toFixed(2)} kT`, b.x + 14, b.y + 20);
+
+  // Colored indicator dot
+  ctx.fillStyle = status.color;
+  ctx.beginPath();
+  ctx.arc(b.x + b.w - 20, b.y + 20, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Safe range label
+  ctx.fillStyle = "#9fe0f7";
+  ctx.font = "11px 'Segoe UI', sans-serif";
+  ctx.fillText(
+    `Safe Range: ${tempSystem.safeMin.toFixed(2)} - ${tempSystem.safeMax.toFixed(2)} kT`,
+    b.x + 14,
+    b.y + 38
+  );
+
+  // Meter bar background
+  const barX = b.x + 14;
+  const barY = b.y + 52;
+  const barW = b.w - 28;
+  const barH = 10;
+  ctx.fillStyle = "#0b2238";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 5);
+  ctx.fill();
+
+  // Safe zone highlight on the meter bar
+  const safeStartRatio = (tempSystem.safeMin - tempSystem.min) / (tempSystem.max - tempSystem.min);
+  const safeEndRatio = (tempSystem.safeMax - tempSystem.min) / (tempSystem.max - tempSystem.min);
+  ctx.fillStyle = "rgba(71, 240, 142, 0.35)";
+  ctx.fillRect(
+    barX + safeStartRatio * barW,
+    barY,
+    (safeEndRatio - safeStartRatio) * barW,
+    barH
+  );
+
+  // Current temperature fill
+  const fillRatio = (tempSystem.current - tempSystem.min) / (tempSystem.max - tempSystem.min);
+  ctx.fillStyle = status.color;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, Math.max(6, fillRatio * barW), barH, 5);
+  ctx.fill();
+
+  // Interactive - and + buttons
+  const minusBtn = { x: b.x + 14, y: b.y + 68, w: 34, h: 20 };
+  const plusBtn = { x: b.x + b.w - 48, y: b.y + 68, w: 34, h: 20 };
+
+  [
+    { btn: minusBtn, label: "-" },
+    { btn: plusBtn, label: "+" },
+  ].forEach(({ btn, label }) => {
+    ctx.fillStyle = "#184e77";
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 5);
+    ctx.fill();
+    ctx.strokeStyle = "#8ce4ff";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
+  });
+
+  // Status text in center between buttons
+  ctx.fillStyle = status.color;
+  ctx.font = "bold 11px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(status.label, b.x + b.w / 2, b.y + 78);
+
   ctx.restore();
 }
 
@@ -1223,6 +1373,7 @@ function animate() {
   updateAndDrawSnow();
   drawMachineMessage(dt);
   drawSelectedFilamentBadge();
+  drawTemperatureMeter();
 
   requestAnimationFrame(animate);
 }
@@ -1312,6 +1463,29 @@ function setupMenu() {
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
+    // Check if user clicked the Temperature Meter - or + buttons
+    const tb = getTempMeterBounds();
+    const minusBtn = { x: tb.x + 14, y: tb.y + 68, w: 34, h: 20 };
+    const plusBtn = { x: tb.x + tb.w - 48, y: tb.y + 68, w: 34, h: 20 };
+    if (
+      mx >= minusBtn.x &&
+      mx <= minusBtn.x + minusBtn.w &&
+      my >= minusBtn.y &&
+      my <= minusBtn.y + minusBtn.h
+    ) {
+      adjustTemperature(-tempSystem.step);
+      return;
+    }
+    if (
+      mx >= plusBtn.x &&
+      mx <= plusBtn.x + plusBtn.w &&
+      my >= plusBtn.y &&
+      my <= plusBtn.y + plusBtn.h
+    ) {
+      adjustTemperature(tempSystem.step);
+      return;
+    }
+
     // Check if user clicked one of the 4 filaments
     const filaments = getFilamentPositions();
     for (const f of filaments) {
@@ -1382,6 +1556,10 @@ function setupMenu() {
       e.preventDefault();
     } else if (e.key === "e" || e.key === "E") {
       activatePyrometerMachine();
+    } else if (e.key === "=" || e.key === "+") {
+      adjustTemperature(tempSystem.step);
+    } else if (e.key === "-" || e.key === "_") {
+      adjustTemperature(-tempSystem.step);
     }
   });
 
