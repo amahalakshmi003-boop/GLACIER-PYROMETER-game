@@ -58,11 +58,12 @@ const pyrometerMachine = {
   activationTime: 0,
   messageTimer: 0,
   message: "",
+  selectedFilament: null, // "red" | "blue" | "yellow" | "green" | null
   slots: [
-    { name: "red", color: "#ff4d5a", glow: "rgba(255, 77, 90, 0.85)" },
-    { name: "blue", color: "#42c6ff", glow: "rgba(66, 198, 255, 0.85)" },
-    { name: "yellow", color: "#ffd447", glow: "rgba(255, 212, 71, 0.85)" },
-    { name: "green", color: "#47f08e", glow: "rgba(71, 240, 142, 0.85)" },
+    { name: "red", color: "#ff4d5a", glow: "rgba(255, 77, 90, 0.85)", filled: false },
+    { name: "blue", color: "#42c6ff", glow: "rgba(66, 198, 255, 0.85)", filled: false },
+    { name: "yellow", color: "#ffd447", glow: "rgba(255, 212, 71, 0.85)", filled: false },
+    { name: "green", color: "#47f08e", glow: "rgba(71, 240, 142, 0.85)", filled: false },
   ],
 };
 
@@ -547,6 +548,93 @@ function getMachinePosition() {
   };
 }
 
+function getFilamentPositions() {
+  const m = getMachinePosition();
+  const baseX = m.x + m.w / 2 + 22;
+  const baseY = m.y - 14;
+  return pyrometerMachine.slots.map((slot, idx) => ({
+    ...slot,
+    x: baseX + (idx % 2) * 26,
+    y: baseY - Math.floor(idx / 2) * 32,
+    r: 10,
+  }));
+}
+
+function drawFilaments() {
+  const filaments = getFilamentPositions();
+  ctx.save();
+
+  for (const f of filaments) {
+    const isSelected = pyrometerMachine.selectedFilament === f.name;
+    const glowPulse = 0.65 + 0.35 * Math.sin(time * 6);
+
+    // Glowing aura when selected
+    if (isSelected) {
+      ctx.save();
+      ctx.shadowColor = f.color;
+      ctx.shadowBlur = 18 * glowPulse;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r + 4 + glowPulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Filament crystal capsule
+    ctx.save();
+    ctx.shadowColor = f.color;
+    ctx.shadowBlur = isSelected ? 16 : 7;
+    ctx.fillStyle = f.color;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Inner white highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.beginPath();
+    ctx.arc(f.x - 3, f.y - 3, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawSelectedFilamentBadge() {
+  const sel = pyrometerMachine.selectedFilament;
+  if (!sel) return;
+
+  const slot = pyrometerMachine.slots.find((s) => s.name === sel);
+  if (!slot) return;
+
+  ctx.save();
+  const boxW = 210;
+  const boxH = 34;
+  const boxX = 20;
+  const boxY = height - 54;
+
+  ctx.fillStyle = "rgba(8, 30, 52, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+  ctx.fill();
+  ctx.strokeStyle = slot.color;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.fillStyle = slot.color;
+  ctx.beginPath();
+  ctx.arc(boxX + 18, boxY + boxH / 2, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "600 13px 'Segoe UI', sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`Selected: ${sel.toUpperCase()}`, boxX + 32, boxY + boxH / 2);
+  ctx.restore();
+}
+
 function isPlayerNearMachine() {
   const m = getMachinePosition();
   return Math.abs(player.x - m.x) <= 75 && Math.abs(player.y - m.y) <= 60;
@@ -679,11 +767,12 @@ function drawPyrometerMachine() {
     ctx.fill();
 
     // Glowing indicator crystal
+    const isLit = active || slot.filled;
     ctx.save();
     ctx.shadowColor = slot.color;
-    ctx.shadowBlur = active ? 12 * pulse : 4;
+    ctx.shadowBlur = isLit ? 12 * pulse : 4;
     ctx.fillStyle = slot.color;
-    ctx.globalAlpha = active ? 0.85 + 0.15 * pulse : 0.45;
+    ctx.globalAlpha = isLit ? 0.85 + 0.15 * pulse : 0.4;
     ctx.beginPath();
     ctx.arc(sx, slotY + 2, 3.6, 0, Math.PI * 2);
     ctx.fill();
@@ -1044,11 +1133,13 @@ function animate() {
   drawIceCaves();
   drawFrozenPlatformsAndBridge();
   drawPyrometerMachine();
+  drawFilaments();
   drawPlayer();
   drawSnowBanks();
   drawIceSparkles();
   updateAndDrawSnow();
   drawMachineMessage(dt);
+  drawSelectedFilamentBadge();
 
   requestAnimationFrame(animate);
 }
@@ -1130,6 +1221,45 @@ function setupMenu() {
   document.getElementById("snowDensity").addEventListener("input", (e) => {
     settings.snowDensity = Number(e.target.value);
     createSnowflakes();
+  });
+
+  // Mouse click to select a filament color or insert into a machine slot
+  canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    // Check if user clicked one of the 4 filaments
+    const filaments = getFilamentPositions();
+    for (const f of filaments) {
+      const dist = Math.hypot(mx - f.x, my - f.y);
+      if (dist <= f.r + 8) {
+        pyrometerMachine.selectedFilament = f.name;
+        pyrometerMachine.message = `Selected ${f.name.toUpperCase()} filament! Click the machine to insert.`;
+        pyrometerMachine.messageTimer = 3.0;
+        return;
+      }
+    }
+
+    // Check if user clicked the machine to insert the selected filament
+    if (pyrometerMachine.selectedFilament) {
+      const m = getMachinePosition();
+      if (
+        mx >= m.x - m.w / 2 &&
+        mx <= m.x + m.w / 2 &&
+        my >= m.y - m.h &&
+        my <= m.y
+      ) {
+        const targetSlot = pyrometerMachine.slots.find(
+          (s) => s.name === pyrometerMachine.selectedFilament
+        );
+        if (targetSlot) {
+          targetSlot.filled = true;
+          pyrometerMachine.message = `Inserted ${targetSlot.name.toUpperCase()} filament into slot!`;
+          pyrometerMachine.messageTimer = 3.0;
+        }
+      }
+    }
   });
 
   // Keyboard controls for walking left/right, jumping, and Escape to return to menu
