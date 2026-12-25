@@ -19,12 +19,14 @@ const settings = {
 
 // Level data
 const levels = {
-  1: { name: "Frost Ridge", temp: "-12.0°C", target: ["red", "blue", "yellow", "green"] },
-  2: { name: "Crystal Crevasse", temp: "-28.0°C", target: ["blue", "yellow", "green", "red"] },
-  3: { name: "Aurora Summit", temp: "-45.0°C", target: ["green", "red", "blue", "yellow"] },
+  1: { name: "Frozen Awakening", temp: "0.85 kT", target: ["red", "blue", "yellow", "green"] },
+  2: { name: "Crystal Crevasse", temp: "0.85 kT", target: ["blue", "yellow", "green", "red"] },
+  3: { name: "Aurora Summit", temp: "0.85 kT", target: ["green", "red", "blue", "yellow"] },
 };
 
 let currentLevel = 1;
+let unlockedLevel = 1;
+let levelCompleted = false;
 let score = 0;
 
 // Player explorer state
@@ -662,6 +664,10 @@ function checkPuzzleMatch() {
     pyrometerMachine.message = "CORRECT MATCH! TARGET TEMPERATURE REACHED!";
     pyrometerMachine.messageTimer = 4.5;
     score += 100;
+    levelCompleted = true;
+    if (currentLevel >= unlockedLevel && currentLevel < 3) {
+      unlockedLevel = currentLevel + 1;
+    }
     const hudScore = document.getElementById("hudScore");
     const hudTemp = document.getElementById("hudTemp");
     if (hudScore) hudScore.textContent = String(score);
@@ -706,6 +712,7 @@ function resetGame() {
   iceCore.health = iceCore.maxHealth;
   iceCore.isGameOver = false;
   iceCore.droplets = [];
+  levelCompleted = false;
   tempSystem.current = 0.85;
   tempSystem.targetReachedNotified = false;
   score = 0;
@@ -714,6 +721,80 @@ function resetGame() {
   const hudTemp = document.getElementById("hudTemp");
   if (hudScore) hudScore.textContent = "0";
   if (hudTemp) hudTemp.textContent = `${tempSystem.current.toFixed(2)} kT`;
+}
+
+function getNextLevelButtonBounds() {
+  return {
+    x: width / 2 - 90,
+    y: height / 2 + 28,
+    w: 180,
+    h: 44,
+  };
+}
+
+function drawLevelCompletedOverlay() {
+  if (!levelCompleted) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(4, 18, 34, 0.78)";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#47f08e";
+  ctx.font = "bold 40px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("LEVEL COMPLETED!", width / 2, height / 2 - 44);
+
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "16px 'Segoe UI', sans-serif";
+  const subText =
+    currentLevel < 3
+      ? `Level ${currentLevel}: ${levels[currentLevel].name} Cleared! Level ${currentLevel + 1} Unlocked!`
+      : `All Glacier Sectors Stabilized!`;
+  ctx.fillText(subText, width / 2, height / 2 - 4);
+
+  if (currentLevel < 3) {
+    const btn = getNextLevelButtonBounds();
+    ctx.fillStyle = "#1f8a5b";
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#9effc6";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px 'Segoe UI', sans-serif";
+    ctx.fillText(`PLAY LEVEL ${currentLevel + 1}`, width / 2, btn.y + btn.h / 2);
+  }
+  ctx.restore();
+}
+
+function drawBeginnerInstructions() {
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame || currentLevel !== 1 || levelCompleted || iceCore.isGameOver) return;
+
+  ctx.save();
+  const text = "HOW TO PLAY: Walk [A/D] | Jump [Space] | Click Filaments -> Click Machine Slots | Activate [E]";
+  const boxW = Math.min(620, width * 0.92);
+  const boxH = 30;
+  const boxX = (width - boxW) / 2;
+  const boxY = 92;
+
+  ctx.fillStyle = "rgba(6, 24, 44, 0.78)";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(126, 227, 255, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "#d4f4ff";
+  ctx.font = "600 12px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, width / 2, boxY + boxH / 2);
+  ctx.restore();
 }
 
 function updateIceCore(dt) {
@@ -1559,6 +1640,8 @@ function animate() {
   drawMachineMessage(dt);
   drawSelectedFilamentBadge();
   drawTemperatureMeter();
+  drawBeginnerInstructions();
+  drawLevelCompletedOverlay();
   drawGameOverOverlay();
 
   requestAnimationFrame(animate);
@@ -1621,6 +1704,12 @@ function setupMenu() {
   document.querySelectorAll(".level-card").forEach((card) => {
     card.addEventListener("click", () => {
       const level = Number(card.getAttribute("data-level"));
+      if (level > unlockedLevel) {
+        pyrometerMachine.message = `Complete Level ${level - 1} to unlock Level ${level}!`;
+        pyrometerMachine.messageTimer = 3.0;
+        return;
+      }
+      resetGame();
       startGame(level);
     });
   });
@@ -1648,6 +1737,17 @@ function setupMenu() {
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+
+    // Next Level button on Level Completed
+    if (levelCompleted && currentLevel < 3) {
+      const nb = getNextLevelButtonBounds();
+      if (mx >= nb.x && mx <= nb.x + nb.w && my >= nb.y && my <= nb.y + nb.h) {
+        const nextLvl = currentLevel + 1;
+        resetGame();
+        startGame(nextLvl);
+      }
+      return;
+    }
 
     // Restart button on Game Over
     if (iceCore.isGameOver) {
