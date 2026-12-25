@@ -79,6 +79,10 @@ const player = {
   isMoving: false,
   walkTime: 0,
   initialized: false,
+  health: 100,
+  maxHealth: 100,
+  damageFlash: 0,
+  invulnTimer: 0,
 };
 
 const keys = {
@@ -859,6 +863,9 @@ function resetGame() {
   iceCore.health = iceCore.maxHealth;
   iceCore.isGameOver = false;
   iceCore.droplets = [];
+  player.health = player.maxHealth;
+  player.damageFlash = 0;
+  player.invulnTimer = 0;
   levelCompleted = false;
   level2Timer = 90;
   level3Timer = 75;
@@ -1134,13 +1141,18 @@ function drawLevel4Elements(dt) {
     ctx.stroke();
 
     // Player collision check
-    if (Math.hypot(player.x - h.x, player.y - 25 - h.y) < h.r + 16) {
+    if (
+      player.invulnTimer <= 0 &&
+      Math.hypot(player.x - h.x, player.y - 25 - h.y) < h.r + 16
+    ) {
       h.y = -20;
       h.x = Math.random() * width;
-      iceCore.health = Math.max(0, iceCore.health - 15);
-      pyrometerMachine.message = "HIT BY SNOW HAZARD! -15% CORE!";
+      player.health = Math.max(0, player.health - 20);
+      player.damageFlash = 0.45;
+      player.invulnTimer = 0.8;
+      pyrometerMachine.message = "HIT BY SNOW HAZARD! -20% HEALTH!";
       pyrometerMachine.messageTimer = 2.0;
-      if (iceCore.health <= 0) iceCore.isGameOver = true;
+      if (player.health <= 0) iceCore.isGameOver = true;
     }
   }
 
@@ -1705,6 +1717,54 @@ function drawTemperatureMeter() {
   ctx.restore();
 }
 
+function drawPlayerHealthBar(dt) {
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame) return;
+
+  if (player.damageFlash > 0) player.damageFlash = Math.max(0, player.damageFlash - dt);
+  if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+  ctx.save();
+  // Visual damage flash overlay
+  if (player.damageFlash > 0) {
+    ctx.fillStyle = `rgba(255, 50, 70, ${(player.damageFlash * 0.55).toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Player Health Bar (top-left)
+  const bx = 20;
+  const by = 92;
+  const bw = 170;
+  const bh = 12;
+  const ratio = player.health / player.maxHealth;
+
+  ctx.fillStyle = "rgba(6, 24, 44, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(bx - 6, by - 20, bw + 12, 38, 8);
+  ctx.fill();
+  ctx.strokeStyle = player.health <= 30 ? "#ff4d5a" : "#7ee3ff";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#e8f8ff";
+  ctx.font = "bold 11px 'Segoe UI', sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Player Health: ${Math.ceil(player.health)}%`, bx, by - 6);
+
+  ctx.fillStyle = "#0b2238";
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = player.health <= 30 ? "#ff4d5a" : "#47f08e";
+  ctx.fillRect(bx, by, bw * ratio, bh);
+
+  // Low health warning
+  if (player.health <= 30 && player.health > 0) {
+    ctx.fillStyle = `rgba(255, 77, 90, ${(0.7 + 0.3 * Math.sin(time * 8)).toFixed(2)})`;
+    ctx.font = "bold 12px 'Segoe UI', sans-serif";
+    ctx.fillText("WARNING: LOW HEALTH!", bx, by + 28);
+  }
+  ctx.restore();
+}
+
 function drawSelectedFilamentBadge() {
   const sel = pyrometerMachine.selectedFilament;
   if (!sel) return;
@@ -2255,6 +2315,7 @@ function animate() {
   drawMachineMessage(dt);
   drawSelectedFilamentBadge();
   drawTemperatureMeter();
+  drawPlayerHealthBar(dt);
   drawBeginnerInstructions();
   drawLevelCompletedOverlay();
   drawGameOverOverlay();
