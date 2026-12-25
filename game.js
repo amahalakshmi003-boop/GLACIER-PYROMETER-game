@@ -19,12 +19,13 @@ const settings = {
 
 // Level data
 const levels = {
-  1: { name: "Frost Ridge", temp: "-12.0°C" },
-  2: { name: "Crystal Crevasse", temp: "-28.0°C" },
-  3: { name: "Aurora Summit", temp: "-45.0°C" },
+  1: { name: "Frost Ridge", temp: "-12.0°C", target: ["red", "blue", "yellow", "green"] },
+  2: { name: "Crystal Crevasse", temp: "-28.0°C", target: ["blue", "yellow", "green", "red"] },
+  3: { name: "Aurora Summit", temp: "-45.0°C", target: ["green", "red", "blue", "yellow"] },
 };
 
 let currentLevel = 1;
+let score = 0;
 
 // Player explorer state
 const player = {
@@ -55,16 +56,24 @@ const keys = {
 // Interactive Pyrometer Machine state
 const pyrometerMachine = {
   activated: false,
+  puzzleSolved: false,
   activationTime: 0,
   messageTimer: 0,
   message: "",
   selectedFilament: null, // "red" | "blue" | "yellow" | "green" | null
   slots: [
-    { name: "red", color: "#ff4d5a", glow: "rgba(255, 77, 90, 0.85)", filled: false },
-    { name: "blue", color: "#42c6ff", glow: "rgba(66, 198, 255, 0.85)", filled: false },
-    { name: "yellow", color: "#ffd447", glow: "rgba(255, 212, 71, 0.85)", filled: false },
-    { name: "green", color: "#47f08e", glow: "rgba(71, 240, 142, 0.85)", filled: false },
+    { name: "red", color: "#ff4d5a", glow: "rgba(255, 77, 90, 0.85)", insertedColor: null },
+    { name: "blue", color: "#42c6ff", glow: "rgba(66, 198, 255, 0.85)", insertedColor: null },
+    { name: "yellow", color: "#ffd447", glow: "rgba(255, 212, 71, 0.85)", insertedColor: null },
+    { name: "green", color: "#47f08e", glow: "rgba(71, 240, 142, 0.85)", insertedColor: null },
   ],
+};
+
+const filamentColors = {
+  red: "#ff4d5a",
+  blue: "#42c6ff",
+  yellow: "#ffd447",
+  green: "#47f08e",
 };
 
 function getLeftPlatform() {
@@ -601,6 +610,77 @@ function drawFilaments() {
   ctx.restore();
 }
 
+function resetPuzzleSlots() {
+  pyrometerMachine.slots.forEach((s) => {
+    s.insertedColor = null;
+  });
+  pyrometerMachine.activated = false;
+  pyrometerMachine.puzzleSolved = false;
+  pyrometerMachine.message = "Slots reset! Insert filaments to match the target.";
+  pyrometerMachine.messageTimer = 2.5;
+}
+
+function checkPuzzleMatch() {
+  const target = levels[currentLevel].target;
+  const allFilled = pyrometerMachine.slots.every((s) => s.insertedColor !== null);
+
+  if (!allFilled) {
+    pyrometerMachine.message = "Fill all 4 slots before checking!";
+    pyrometerMachine.messageTimer = 2.5;
+    return;
+  }
+
+  const isMatch = pyrometerMachine.slots.every(
+    (s, idx) => s.insertedColor === target[idx]
+  );
+
+  if (isMatch) {
+    pyrometerMachine.activated = true;
+    pyrometerMachine.puzzleSolved = true;
+    pyrometerMachine.activationTime = time;
+    pyrometerMachine.message = "CORRECT MATCH!";
+    pyrometerMachine.messageTimer = 4.5;
+    score += 100;
+    const hudScore = document.getElementById("hudScore");
+    const hudTemp = document.getElementById("hudTemp");
+    if (hudScore) hudScore.textContent = String(score);
+    if (hudTemp) hudTemp.textContent = "+18.5°C";
+  } else {
+    pyrometerMachine.activated = false;
+    pyrometerMachine.puzzleSolved = false;
+    pyrometerMachine.message = "WRONG MATCH! TRY AGAIN!";
+    pyrometerMachine.messageTimer = 3.5;
+  }
+}
+
+function drawTargetComboDisplay() {
+  const target = levels[currentLevel].target;
+  const m = getMachinePosition();
+  const boxW = 116;
+  const boxH = 26;
+  const boxX = m.x - boxW / 2;
+  const boxY = m.y - m.h - 46;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(6, 24, 44, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 7);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(164, 228, 255, 0.55)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  target.forEach((colorName, idx) => {
+    const cx = boxX + 20 + idx * 25;
+    const cy = boxY + boxH / 2;
+    ctx.fillStyle = filamentColors[colorName];
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
 function drawSelectedFilamentBadge() {
   const sel = pyrometerMachine.selectedFilament;
   if (!sel) return;
@@ -767,14 +847,16 @@ function drawPyrometerMachine() {
     ctx.fill();
 
     // Glowing indicator crystal
-    const isLit = active || slot.filled;
+    const inserted = slot.insertedColor;
+    const isLit = active || inserted !== null;
+    const displayColor = inserted ? filamentColors[inserted] : "#163854";
     ctx.save();
-    ctx.shadowColor = slot.color;
-    ctx.shadowBlur = isLit ? 12 * pulse : 4;
-    ctx.fillStyle = slot.color;
-    ctx.globalAlpha = isLit ? 0.85 + 0.15 * pulse : 0.4;
+    ctx.shadowColor = inserted ? displayColor : slot.color;
+    ctx.shadowBlur = isLit ? (pyrometerMachine.puzzleSolved ? 18 * pulse : 12 * pulse) : 2;
+    ctx.fillStyle = displayColor;
+    ctx.globalAlpha = isLit ? 0.9 + 0.1 * pulse : 0.45;
     ctx.beginPath();
-    ctx.arc(sx, slotY + 2, 3.6, 0, Math.PI * 2);
+    ctx.arc(sx, slotY + 2, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
@@ -1133,6 +1215,7 @@ function animate() {
   drawIceCaves();
   drawFrozenPlatformsAndBridge();
   drawPyrometerMachine();
+  drawTargetComboDisplay();
   drawFilaments();
   drawPlayer();
   drawSnowBanks();
@@ -1241,31 +1324,55 @@ function setupMenu() {
       }
     }
 
-    // Check if user clicked the machine to insert the selected filament
-    if (pyrometerMachine.selectedFilament) {
-      const m = getMachinePosition();
-      if (
-        mx >= m.x - m.w / 2 &&
-        mx <= m.x + m.w / 2 &&
-        my >= m.y - m.h &&
-        my <= m.y
-      ) {
-        const targetSlot = pyrometerMachine.slots.find(
-          (s) => s.name === pyrometerMachine.selectedFilament
-        );
-        if (targetSlot) {
-          targetSlot.filled = true;
-          pyrometerMachine.message = `Inserted ${targetSlot.name.toUpperCase()} filament into slot!`;
-          pyrometerMachine.messageTimer = 3.0;
+    // Check if user clicked the machine to insert the selected filament into a slot or check match
+    const m = getMachinePosition();
+    const mxStart = m.x - m.w / 2;
+    const myStart = m.y - m.h;
+    if (
+      mx >= mxStart &&
+      mx <= mxStart + m.w &&
+      my >= myStart &&
+      my <= m.y
+    ) {
+      // Check if user clicked one of the 4 specific slots
+      const slotStartX = mxStart + 13;
+      const slotY = myStart + 48;
+      const slotGap = 15;
+      let clickedSlotIdx = -1;
+      for (let i = 0; i < 4; i++) {
+        const sx = slotStartX + i * slotGap;
+        if (Math.abs(mx - sx) <= 8 && Math.abs(my - slotY) <= 12) {
+          clickedSlotIdx = i;
+          break;
         }
+      }
+
+      if (pyrometerMachine.selectedFilament) {
+        const targetIdx =
+          clickedSlotIdx !== -1
+            ? clickedSlotIdx
+            : pyrometerMachine.slots.findIndex((s) => s.insertedColor === null);
+        if (targetIdx !== -1) {
+          pyrometerMachine.slots[targetIdx].insertedColor = pyrometerMachine.selectedFilament;
+          pyrometerMachine.message = `Inserted ${pyrometerMachine.selectedFilament.toUpperCase()} into Slot ${targetIdx + 1}!`;
+          pyrometerMachine.messageTimer = 2.0;
+
+          if (pyrometerMachine.slots.every((s) => s.insertedColor !== null)) {
+            checkPuzzleMatch();
+          }
+        }
+      } else {
+        checkPuzzleMatch();
       }
     }
   });
 
-  // Keyboard controls for walking left/right, jumping, and Escape to return to menu
+  // Keyboard controls for walking left/right, jumping, R to reset, and Escape to return to menu
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       showScreen("mainMenu");
+    } else if (e.key === "r" || e.key === "R") {
+      resetPuzzleSlots();
     } else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
       keys.left = true;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
