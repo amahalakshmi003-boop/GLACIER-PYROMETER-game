@@ -28,13 +28,20 @@ const levels = {
     tempTarget1: 1.35,
     tempTarget2: 1.65,
   },
-  3: { name: "Aurora Summit", temp: "0.85 kT", target: ["green", "red", "blue", "yellow"] },
+  3: {
+    name: "Shattered Temperature",
+    temp: "0.85 kT",
+    target: ["green", "red", "blue", "yellow"],
+    target2: ["yellow", "green", "red", "blue"],
+    target3: ["red", "yellow", "blue", "green"],
+  },
 };
 
 let currentLevel = 1;
 let unlockedLevel = 1;
 let levelCompleted = false;
 let level2Timer = 90;
+let level3Timer = 75;
 let score = 0;
 
 // Player explorer state
@@ -81,6 +88,18 @@ const pyrometerMachine = {
 
 // Second Pyrometer Machine for Level 2 (Dual Ice Bridges)
 const pyrometerMachine2 = {
+  activated: false,
+  puzzleSolved: false,
+  slots: [
+    { name: "red", color: "#ff4d5a", insertedColor: null },
+    { name: "blue", color: "#42c6ff", insertedColor: null },
+    { name: "yellow", color: "#ffd447", insertedColor: null },
+    { name: "green", color: "#47f08e", insertedColor: null },
+  ],
+};
+
+// Third Pyrometer Machine for Level 3 (Shattered Temperature)
+const pyrometerMachine3 = {
   activated: false,
   puzzleSolved: false,
   slots: [
@@ -662,6 +681,11 @@ function resetPuzzleSlots() {
   });
   pyrometerMachine2.activated = false;
   pyrometerMachine2.puzzleSolved = false;
+  pyrometerMachine3.slots.forEach((s) => {
+    s.insertedColor = null;
+  });
+  pyrometerMachine3.activated = false;
+  pyrometerMachine3.puzzleSolved = false;
   pyrometerMachine.message = "Slots reset! Insert filaments to match the target.";
   pyrometerMachine.messageTimer = 2.5;
 }
@@ -689,13 +713,23 @@ function checkPuzzleMatch() {
     pyrometerMachine.message = "CORRECT MATCH! TARGET TEMPERATURE REACHED!";
     pyrometerMachine.messageTimer = 4.5;
     score += 100;
-    if (currentLevel !== 2 || pyrometerMachine2.puzzleSolved) {
+    if (currentLevel === 1) {
       levelCompleted = true;
-      if (currentLevel >= unlockedLevel && currentLevel < 3) {
-        unlockedLevel = currentLevel + 1;
+      if (unlockedLevel < 2) unlockedLevel = 2;
+    } else if (currentLevel === 2) {
+      if (pyrometerMachine2.puzzleSolved) {
+        levelCompleted = true;
+        if (unlockedLevel < 3) unlockedLevel = 3;
+      } else {
+        pyrometerMachine.message = "BRIDGE 1 SAFE! Now solve Machine 2!";
       }
-    } else {
-      pyrometerMachine.message = "BRIDGE 1 SAFE! Now solve Machine 2!";
+    } else if (currentLevel === 3) {
+      if (pyrometerMachine2.puzzleSolved && pyrometerMachine3.puzzleSolved) {
+        levelCompleted = true;
+        unlockedLevel = 4;
+      } else {
+        pyrometerMachine.message = "MACHINE 1 SOLVED! Solve Machines 2 & 3!";
+      }
     }
     const hudScore = document.getElementById("hudScore");
     const hudTemp = document.getElementById("hudTemp");
@@ -743,6 +777,7 @@ function resetGame() {
   iceCore.droplets = [];
   levelCompleted = false;
   level2Timer = 90;
+  level3Timer = 75;
   tempSystem.current = 0.85;
   tempSystem.targetReachedNotified = false;
   score = 0;
@@ -794,6 +829,136 @@ function checkPuzzle2Match() {
     pyrometerMachine.message = "MACHINE 2: WRONG MATCH! TRY AGAIN!";
     pyrometerMachine.messageTimer = 3.0;
   }
+}
+
+function getMachine3Position() {
+  return {
+    x: width * 0.49,
+    y: height * 0.67,
+    w: 76,
+    h: 104,
+  };
+}
+
+function checkPuzzle3Match() {
+  const target = levels[3].target3;
+  const allFilled = pyrometerMachine3.slots.every((s) => s.insertedColor !== null);
+  if (!allFilled) {
+    pyrometerMachine.message = "Fill all 4 slots on Machine 3!";
+    pyrometerMachine.messageTimer = 2.5;
+    return;
+  }
+  const isMatch = pyrometerMachine3.slots.every((s, idx) => s.insertedColor === target[idx]);
+  if (isMatch) {
+    pyrometerMachine3.activated = true;
+    pyrometerMachine3.puzzleSolved = true;
+    score += 100;
+    const hudScore = document.getElementById("hudScore");
+    if (hudScore) hudScore.textContent = String(score);
+    if (pyrometerMachine.puzzleSolved && pyrometerMachine2.puzzleSolved) {
+      levelCompleted = true;
+      unlockedLevel = 4;
+      pyrometerMachine.message = "ALL 3 CORES SAFE! LEVEL 3 COMPLETED!";
+    } else {
+      pyrometerMachine.message = "MACHINE 3 SOLVED! Finish remaining machines!";
+    }
+    pyrometerMachine.messageTimer = 4.0;
+  } else {
+    pyrometerMachine3.activated = false;
+    pyrometerMachine3.puzzleSolved = false;
+    pyrometerMachine.message = "MACHINE 3: WRONG MATCH! TRY AGAIN!";
+    pyrometerMachine.messageTimer = 3.0;
+  }
+}
+
+function drawLevel3Elements(dt) {
+  if (currentLevel !== 3) return;
+  const inGame = screens.gameScreen && !screens.gameScreen.classList.contains("hidden");
+  if (!inGame || levelCompleted || iceCore.isGameOver) return;
+
+  // Countdown timer (75s)
+  level3Timer = Math.max(0, level3Timer - dt);
+  if (level3Timer <= 0) {
+    iceCore.isGameOver = true;
+  }
+
+  ctx.save();
+  // Timer badge
+  ctx.fillStyle = "rgba(6, 24, 44, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(width / 2 - 70, 92, 140, 30, 8);
+  ctx.fill();
+  ctx.strokeStyle = level3Timer <= 15 ? "#ff4d5a" : "#7ee3ff";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = level3Timer <= 15 ? "#ff4d5a" : "#e8f8ff";
+  ctx.font = "bold 14px 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`TIME: ${Math.ceil(level3Timer)}s`, width / 2, 107);
+
+  // Draw Machine 2 (Left) & Machine 3 (Center)
+  const extraMachines = [
+    { pos: getMachine2Position(), machine: pyrometerMachine2, target: levels[3].target2, temp: "1.65 kT" },
+    { pos: getMachine3Position(), machine: pyrometerMachine3, target: levels[3].target3, temp: "1.90 kT" },
+  ];
+
+  for (const item of extraMachines) {
+    const m = item.pos;
+    const x = m.x - m.w / 2;
+    const y = m.y - m.h;
+    ctx.fillStyle = item.machine.activated ? "#1f6f8b" : "#123552";
+    ctx.beginPath();
+    ctx.roundRect(x, y, m.w, m.h, 10);
+    ctx.fill();
+    ctx.strokeStyle = item.machine.activated ? "#47f08e" : "#8ce4ff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#061b2e";
+    ctx.fillRect(x + 10, y + 12, m.w - 20, 24);
+    ctx.fillStyle = item.machine.activated ? "#47f08e" : "#7ee3ff";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.fillText(item.machine.activated ? item.temp : "0.85 kT", m.x, y + 24);
+
+    item.machine.slots.forEach((slot, idx) => {
+      const sx = x + 13 + idx * 15;
+      const sy = y + 50;
+      ctx.fillStyle = slot.insertedColor ? filamentColors[slot.insertedColor] : "#163854";
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.fillStyle = "rgba(6, 24, 44, 0.82)";
+    ctx.beginPath();
+    ctx.roundRect(m.x - 58, y - 40, 116, 24, 6);
+    ctx.fill();
+    item.target.forEach((c, idx) => {
+      ctx.fillStyle = filamentColors[c];
+      ctx.beginPath();
+      ctx.arc(m.x - 38 + idx * 25, y - 28, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Draw 2 additional fragile ice cores (Core 2 & Core 3)
+  [width * 0.49, width * 0.86].forEach((cx, idx) => {
+    const cy = height * 0.52;
+    ctx.fillStyle = "#7be4ff";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 22);
+    ctx.lineTo(cx + 14, cy);
+    ctx.lineTo(cx, cy + 24);
+    ctx.lineTo(cx - 14, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#e8f8ff";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillText(`Core ${idx + 2}: ${Math.ceil(iceCore.health)}%`, cx, cy - 30);
+  });
+
+  ctx.restore();
 }
 
 function drawLevel2Elements(dt) {
@@ -903,7 +1068,7 @@ function drawLevelCompletedOverlay() {
   const subText =
     currentLevel < 3
       ? `Level ${currentLevel}: ${levels[currentLevel].name} Cleared! Level ${currentLevel + 1} Unlocked!`
-      : `All Glacier Sectors Stabilized!`;
+      : `Level 3 Cleared! Level 4 Unlocked!`;
   ctx.fillText(subText, width / 2, height / 2 - 4);
 
   if (currentLevel < 3) {
@@ -1786,6 +1951,7 @@ function animate() {
   drawPyrometerMachine();
   drawTargetComboDisplay();
   drawLevel2Elements(dt);
+  drawLevel3Elements(dt);
   drawFilaments();
   drawPlayer();
   drawSnowBanks();
@@ -1947,8 +2113,8 @@ function setupMenu() {
       }
     }
 
-    // Check if user clicked Machine 2 in Level 2
-    if (currentLevel === 2) {
+    // Check if user clicked Machine 2 or Machine 3 in Level 2 / Level 3
+    if (currentLevel === 2 || currentLevel === 3) {
       const m2 = getMachine2Position();
       const m2x = m2.x - m2.w / 2;
       const m2y = m2.y - m2.h;
@@ -1965,6 +2131,28 @@ function setupMenu() {
           }
         } else {
           checkPuzzle2Match();
+        }
+        return;
+      }
+    }
+
+    if (currentLevel === 3) {
+      const m3 = getMachine3Position();
+      const m3x = m3.x - m3.w / 2;
+      const m3y = m3.y - m3.h;
+      if (mx >= m3x && mx <= m3x + m3.w && my >= m3y && my <= m3.y) {
+        if (pyrometerMachine.selectedFilament) {
+          const nextIdx = pyrometerMachine3.slots.findIndex((s) => s.insertedColor === null);
+          if (nextIdx !== -1) {
+            pyrometerMachine3.slots[nextIdx].insertedColor = pyrometerMachine.selectedFilament;
+            pyrometerMachine.message = `Machine 3: Inserted ${pyrometerMachine.selectedFilament.toUpperCase()}!`;
+            pyrometerMachine.messageTimer = 2.0;
+            if (pyrometerMachine3.slots.every((s) => s.insertedColor !== null)) {
+              checkPuzzle3Match();
+            }
+          }
+        } else {
+          checkPuzzle3Match();
         }
         return;
       }
